@@ -53,6 +53,13 @@ export async function deleteDraft(revisionId: string): Promise<ActionState> {
   catch (error) { return authFailure(error); }
 }
 
+export async function deletePropertyDraftAction(
+  revisionId: string,
+  _state: ActionState,
+): Promise<ActionState> {
+  return deleteDraft(revisionId);
+}
+
 export async function submitListing(revisionId: string): Promise<ActionState> {
   try { const { service } = await context(); const result = await service.submitListing(revisionId); if (result.ok) { revalidatePath("/dashboard/properties"); revalidatePath(`/dashboard/properties/${revisionId}`); } return result; }
   catch (error) { return authFailure(error); }

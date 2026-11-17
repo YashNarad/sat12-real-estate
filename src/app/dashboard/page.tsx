@@ -1,8 +1,10 @@
 import { ArrowUpRight, Building2, ShieldCheck, UserCog } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { requireUser } from "@/features/auth/authorization";
 
 export default async function DashboardPage() {
+  await connection();
   const principal = await requireUser();
   const primary = principal.role === "admin"
     ? { description: "Review submitted listings and keep publication decisions auditable.", href: "/admin/listings", icon: ShieldCheck, label: "Review properties" }

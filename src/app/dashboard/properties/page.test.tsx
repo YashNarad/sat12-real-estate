@@ -16,6 +16,7 @@ const harness = vi.hoisted(() => ({
   resolvedWith: { data: null as unknown, error: null as unknown },
 }));
 
+vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
     <a href={href}>{children}</a>
@@ -34,6 +35,18 @@ vi.mock("@/lib/supabase/server", () => ({
       },
     }),
   })),
+}));
+
+vi.mock("@/app/actions/properties", () => ({
+  deletePropertyDraftAction: vi.fn(async () => ({ ok: false, code: "VALIDATION", message: "" })),
+}));
+
+vi.mock("@/components/dashboard/DeleteDraftButton", () => ({
+  DeleteDraftButton: ({ revisionId }: { revisionId: string }) => (
+    <button aria-label="Delete this property draft" data-revision-id={revisionId} type="submit">
+      Delete
+    </button>
+  ),
 }));
 
 import OwnerPropertiesPage from "./page";
@@ -57,7 +70,7 @@ describe("OwnerPropertiesPage", () => {
     expect(screen.getByRole("heading", { name: "Properties unavailable" })).toBeInTheDocument();
   });
 
-  it("renders a property card for each returned property", async () => {
+  it("renders a property card with Edit & photos and Delete buttons for each revision", async () => {
     harness.resolvedWith = {
       data: [
         {
@@ -85,5 +98,8 @@ describe("OwnerPropertiesPage", () => {
       "href",
       "/dashboard/properties/rev-1",
     );
+    const deleteBtn = screen.getByRole("button", { name: "Delete this property draft" });
+    expect(deleteBtn).toBeInTheDocument();
+    expect(deleteBtn).toHaveAttribute("data-revision-id", "rev-1");
   });
 });

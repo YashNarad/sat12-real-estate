@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({ shouldReject: false }));
+vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn((path: string) => { throw new Error(`REDIRECT:${path}`); }) }));
 vi.mock("@/features/auth/authorization", () => {
   class AuthorizationError extends Error { code = "ROLE_REQUIRED"; }
