@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
-import { AdminUpstashDiagnostic } from "@/components/admin/AdminUpstashDiagnostic";
 import {
   getAdminEnquiries,
   type AdminEnquiryRow,
@@ -147,8 +146,6 @@ export default async function AdminEnquiriesPage({
             ) : null}
           </form>
         </div>
-
-        <AdminUpstashDiagnostic />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-4">
           <nav aria-label="Filter enquiries by status" className="flex flex-wrap gap-2">
