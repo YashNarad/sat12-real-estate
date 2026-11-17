@@ -27,7 +27,7 @@ export default async function AdminUsersPage() {
         Owner and agent approvals
       </h1>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-        Every approval requires your recent MFA session, the exact target profile, and an audit reason.
+        Every approval requires administrator authorization, the exact target profile, and an audit reason.
       </p>
 
       {error ? (

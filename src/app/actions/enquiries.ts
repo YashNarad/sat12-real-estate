@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import {
   AuthorizationError,
-  hasRecentMfa,
   requireUser,
 } from "@/features/auth/authorization";
 import type { EnquiryAbuseDependencies } from "@/features/enquiries/abuse-protection";
@@ -47,7 +46,7 @@ export async function updateEnquiryStatusAction(_state: EnquiryResult, formData:
     const principal = await requireUser();
     const isAuthorized =
       principal.role === "owner_agent" ||
-      (principal.role === "admin" && hasRecentMfa(principal));
+      principal.role === "admin";
     if (!isAuthorized) throw new AuthorizationError("ROLE_REQUIRED");
     const client = await createServerClient();
     const result = await createEnquiryService(client as never, { enabled: true }).updateStatus(String(formData.get("enquiryId") ?? ""), formData.get("status"));

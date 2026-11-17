@@ -44,17 +44,17 @@ select extensions.throws_ok(
 reset role;
 
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"71000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"71000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
 select extensions.throws_ok(
   $$select public.set_listing_badge('73000000-0000-4000-8000-000000000001', 'featured', 'feature reviewed listing')$$,
-  '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot set a badge'
+  '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner_agent cannot set a badge'
 );
 select extensions.throws_ok(
   $$select public.set_user_role('71000000-0000-4000-8000-000000000001', 'owner_agent', 'approve owner')$$,
-  '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot change roles'
+  '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner_agent cannot change roles'
 );
 
-select set_config('request.jwt.claims', '{"sub":"71000000-0000-4000-8000-000000000003","aal":"aal2","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"71000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
 select extensions.throws_ok(
   $$select public.set_listing_badge('73999999-0000-4000-8000-000000000999', 'featured', 'feature reviewed listing')$$,
   'P0002', 'SAT12_REVISION_NOT_FOUND', 'missing revision is rejected'
@@ -73,7 +73,7 @@ select extensions.throws_ok(
 );
 select extensions.lives_ok(
   $$select public.set_listing_badge('73000000-0000-4000-8000-000000000001', 'featured', 'feature reviewed listing')$$,
-  'aal2 admin sets an approved revision badge'
+  'aal1 admin sets an approved revision badge'
 );
 select extensions.is(
   (select badge from public.property_revisions where id = '73000000-0000-4000-8000-000000000001'),
@@ -102,7 +102,7 @@ select extensions.is(
 );
 select extensions.lives_ok(
   $$select public.set_user_role('71000000-0000-4000-8000-000000000001', 'owner_agent', 'approve owner request')$$,
-  'aal2 admin changes another user role'
+  'aal1 admin changes another user role'
 );
 select extensions.is(
   (select count(*) from public.role_audit_log where target_profile_id = '71000000-0000-4000-8000-000000000001' and previous_role = 'user' and new_role = 'owner_agent'),

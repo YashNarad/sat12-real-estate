@@ -137,15 +137,18 @@ describe("enquiry actions", () => {
     expect(harness.rpc).not.toHaveBeenCalled();
   });
 
-  it("requires recent AAL2 before an administrator can update status", async () => {
+  it("allows an administrator without MFA to update status", async () => {
     harness.role = "admin";
+    harness.aal = "aal1";
+    harness.mfaVerifiedAt = null;
+    harness.rpc.mockResolvedValue({ data: "22222222-2222-4222-8222-222222222222", error: null });
     const data = new FormData();
     data.set("enquiryId", "22222222-2222-4222-8222-222222222222");
     data.set("status", "closed");
     await expect(
       updateEnquiryStatusAction({ ok: false, code: "VALIDATION", message: "" }, data),
-    ).resolves.toMatchObject({ ok: false, code: "FORBIDDEN" });
-    expect(harness.rpc).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({ ok: true });
+    expect(harness.rpc).toHaveBeenCalledTimes(1);
   });
 
   it("allows an AAL2 administrator to use the audited status RPC", async () => {

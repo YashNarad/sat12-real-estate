@@ -115,9 +115,9 @@ describe("getAdminEnquiries", () => {
     expect(result.error).toBeNull();
   });
 
-  it("propagates AuthorizationError if user is not an AAL2 admin", async () => {
+  it("propagates AuthorizationError if user is not an admin", async () => {
     const { requireAal2Admin } = await import("@/features/auth/authorization");
-    vi.mocked(requireAal2Admin).mockRejectedValueOnce(new AuthorizationError("MFA_REQUIRED"));
+    vi.mocked(requireAal2Admin).mockRejectedValueOnce(new AuthorizationError("ROLE_REQUIRED"));
 
     const { client } = createMockSupabaseClient({});
 

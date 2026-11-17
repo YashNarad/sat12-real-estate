@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   AuthorizationError,
+  hasRecentMfa,
   requireAal2Admin,
   requireRole,
   requireUser,
@@ -109,9 +110,10 @@ describe("verified authorization", () => {
     ).rejects.toMatchObject({ code: "PROFILE_REQUIRED" });
   });
 
-  it("requires both the admin role and AAL2", async () => {
-    await expect(requireAal2Admin({ client: client({ role: "admin" }) })).rejects.toMatchObject({
-      code: "MFA_REQUIRED",
+  it("requires the admin role (without mandatory MFA)", async () => {
+    await expect(requireAal2Admin({ client: client({ role: "admin" }) })).resolves.toMatchObject({
+      role: "admin",
+      aal: "aal1",
     });
     await expect(
       requireAal2Admin({
@@ -140,20 +142,49 @@ describe("verified authorization", () => {
     ).rejects.toMatchObject({ code: "ROLE_REQUIRED" });
   });
 
-  it("requires a recent server-verified TOTP event for an administrator", async () => {
-    await expect(
-      requireAal2Admin({
-        client: client({
+  it("checks recent server-verified TOTP event via hasRecentMfa helper", () => {
+    const now = Math.floor(Date.now() / 1000);
+    expect(
+      hasRecentMfa(
+        {
+          id: "10000000-0000-4000-8000-000000000001",
+          email: "admin@example.test",
+          fullName: "Admin User",
           role: "admin",
-          claims: {
-            sub: "10000000-0000-4000-8000-000000000001",
-            aal: "aal2",
-            amr: [{ method: "totp", timestamp: Math.floor(Date.now() / 1000) - 16 * 60 }],
-            exp: Math.floor(Date.now() / 1000) + 3600,
-          },
-        }),
-      }),
-    ).rejects.toMatchObject({ code: "MFA_REQUIRED" });
+          aal: "aal2",
+          mfaVerifiedAt: now - 30,
+        },
+        now,
+      ),
+    ).toBe(true);
+
+    expect(
+      hasRecentMfa(
+        {
+          id: "10000000-0000-4000-8000-000000000001",
+          email: "admin@example.test",
+          fullName: "Admin User",
+          role: "admin",
+          aal: "aal1",
+          mfaVerifiedAt: null,
+        },
+        now,
+      ),
+    ).toBe(false);
+
+    expect(
+      hasRecentMfa(
+        {
+          id: "10000000-0000-4000-8000-000000000001",
+          email: "admin@example.test",
+          fullName: "Admin User",
+          role: "admin",
+          aal: "aal2",
+          mfaVerifiedAt: now - 16 * 60,
+        },
+        now,
+      ),
+    ).toBe(false);
   });
 });
 

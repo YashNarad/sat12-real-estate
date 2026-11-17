@@ -107,17 +107,17 @@ select extensions.is(
   0::bigint,
   'owner cannot read cross-property image metadata'
 );
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
 select extensions.is(
   (select count(*) from public.property_images where id = '44000000-0000-4000-8000-000000000001'),
   0::bigint,
-  'aal1 admin cannot read private image metadata'
+  'non-admin cannot read private image metadata'
 );
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000003","aal":"aal2","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
 select extensions.is(
   (select count(*) from public.property_images where id = '44000000-0000-4000-8000-000000000001'),
   1::bigint,
-  'aal2 admin reads private image metadata'
+  'aal1 admin reads private image metadata'
 );
 reset role;
 
@@ -251,17 +251,17 @@ select extensions.ok(
   exists (select 1 from storage.objects where id = '44000000-0000-4000-8000-000000000004'),
   'owner reads own revision image'
 );
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
 select extensions.is(
   (select count(*) from storage.objects where id = '44000000-0000-4000-8000-000000000004'),
   0::bigint,
-  'aal1 admin cannot read private image'
+  'non-admin cannot read private image'
 );
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000003","aal":"aal2","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
 select extensions.is(
   (select count(*) from storage.objects where id = '44000000-0000-4000-8000-000000000004'),
   1::bigint,
-  'aal2 admin reads private image'
+  'aal1 admin reads private image'
 );
 reset role;
 

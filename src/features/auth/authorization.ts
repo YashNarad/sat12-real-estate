@@ -154,9 +154,5 @@ export function hasRecentMfa(principal: AuthPrincipal, now = Math.floor(Date.now
 export async function requireAal2Admin(
   options: AuthorizationOptions = {},
 ): Promise<AuthPrincipal> {
-  const principal = await requireRole(["admin"], options);
-  if (!hasRecentMfa(principal)) {
-    throw new AuthorizationError("MFA_REQUIRED");
-  }
-  return principal;
+  return requireRole(["admin"], options);
 }

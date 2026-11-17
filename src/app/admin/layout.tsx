@@ -18,9 +18,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       if (error.code === "AUTH_REQUIRED") {
         redirect("/auth/login?next=%2Fadmin%2Fusers");
       }
-      if (error.code === "MFA_REQUIRED") {
-        redirect("/auth/mfa?next=%2Fadmin%2Fusers");
-      }
       redirect("/account");
     }
     throw error;

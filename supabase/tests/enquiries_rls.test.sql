@@ -113,12 +113,12 @@ select extensions.throws_ok($$select public.update_enquiry_status((select id fro
 reset role;
 
 set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
+select extensions.is((select count(*) from public.enquiries), 0::bigint, 'non-admin cannot read enquiries');
+select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries limit 1), 'closed')$$, '42501', 'SAT12_ENQUIRY_FORBIDDEN', 'non-admin cannot change enquiry status');
 select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000004","aal":"aal1","role":"authenticated"}', true);
-select extensions.is((select count(*) from public.enquiries), 0::bigint, 'AAL1 admin cannot read enquiries');
-select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries limit 1), 'closed')$$, '42501', 'SAT12_ENQUIRY_FORBIDDEN', 'AAL1 admin cannot change enquiry status');
-select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000004","aal":"aal2","role":"authenticated"}', true);
-select extensions.is((select count(*) from public.enquiries), 2::bigint, 'AAL2 admin reads enquiries');
-select extensions.lives_ok($$select public.update_enquiry_status((select id from public.enquiries limit 1), 'closed')$$, 'AAL2 admin changes enquiry status');
+select extensions.is((select count(*) from public.enquiries), 2::bigint, 'aal1 admin reads enquiries');
+select extensions.lives_ok($$select public.update_enquiry_status((select id from public.enquiries limit 1), 'closed')$$, 'aal1 admin changes enquiry status');
 select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries limit 1), 'spam')$$, '22023', 'SAT12_ENQUIRY_STATUS_INVALID', 'unsupported owner-facing status is rejected');
 reset role;
 

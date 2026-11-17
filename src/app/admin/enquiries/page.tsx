@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { AdminUpstashDiagnostic } from "@/components/admin/AdminUpstashDiagnostic";
 import {
   getAdminEnquiries,
   type AdminEnquiryRow,
@@ -107,7 +108,7 @@ export default async function AdminEnquiriesPage({
               Buyer enquiries
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-              Audit and monitor buyer enquiries submitted for published properties with AAL2 protection.
+              Audit and monitor buyer enquiries submitted for published properties with administrative role protection.
             </p>
           </div>
 
@@ -146,6 +147,8 @@ export default async function AdminEnquiriesPage({
             ) : null}
           </form>
         </div>
+
+        <AdminUpstashDiagnostic />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-4">
           <nav aria-label="Filter enquiries by status" className="flex flex-wrap gap-2">

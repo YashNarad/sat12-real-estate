@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { AuthorizationError, hasRecentMfa, requireUser, safeReturnPath } from "@/features/auth/authorization";
+import { AuthorizationError, requireUser, safeReturnPath } from "@/features/auth/authorization";
 import {
   type AuthActionState,
   enrollTotp,
@@ -29,9 +29,8 @@ export async function loginAction(_state: AuthActionState, formData: FormData) {
   const result = await loginWithPassword(client.auth, values(formData));
   if (!result.ok) return result;
 
-  let principal;
   try {
-    principal = await requireUser({ client });
+    await requireUser({ client });
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return { ok: false, message: "Your account profile is not ready. Please try again." };
@@ -39,11 +38,7 @@ export async function loginAction(_state: AuthActionState, formData: FormData) {
     throw error;
   }
   const next = safeReturnPath(formData.get("next")?.toString());
-  redirect(
-    principal.role === "admin" && !hasRecentMfa(principal)
-      ? `/auth/mfa?next=${encodeURIComponent(next)}`
-      : next,
-  );
+  redirect(next);
 }
 
 export async function recoverAction(_state: AuthActionState, formData: FormData) {

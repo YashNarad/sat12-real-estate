@@ -99,15 +99,15 @@ select extensions.throws_ok(
 reset role;
 
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"21000000-0000-4000-8000-000000000004","aal":"aal1","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"21000000-0000-4000-8000-000000000001","aal":"aal1","role":"authenticated"}', true);
 select extensions.throws_ok(
-  $$select public.set_user_role('21000000-0000-4000-8000-000000000001', 'owner_agent', 'approve owner request')$$,
-  '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot change roles'
+  $$select public.set_user_role('21000000-0000-4000-8000-000000000002', 'owner_agent', 'approve owner request')$$,
+  '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner cannot change roles'
 );
-select set_config('request.jwt.claims', '{"sub":"21000000-0000-4000-8000-000000000004","aal":"aal2","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"21000000-0000-4000-8000-000000000004","aal":"aal1","role":"authenticated"}', true);
 select extensions.lives_ok(
   $$select public.set_user_role('21000000-0000-4000-8000-000000000001', 'owner_agent', 'approve owner request')$$,
-  'aal2 admin can approve owner role'
+  'aal1 admin can approve owner role'
 );
 reset role;
 
