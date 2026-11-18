@@ -166,6 +166,7 @@ describe("listing moderation action", () => {
     ["reject", { notes: "Missing ownership proof" }, "reject_listing", { p_revision_id: TARGET_ID, p_notes: "Missing ownership proof" }],
     ["publish", {}, "publish_listing", { p_revision_id: TARGET_ID }],
     ["archive", {}, "archive_listing", { p_property_id: "20000000-0000-4000-8000-000000000001" }],
+    ["restore", {}, "restore_listing", { p_property_id: "20000000-0000-4000-8000-000000000001" }],
     ["badge", { badge: "featured", reason: "Homepage campaign" }, "set_listing_badge", { p_revision_id: TARGET_ID, p_badge: "featured", p_reason: "Homepage campaign" }],
   ])("calls only the existing audited RPC for %s", async (intent, extras, name, args) => {
     const result = await moderateListing({ ok: false, message: "" }, moderationForm(intent, extras));

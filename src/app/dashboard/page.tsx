@@ -3,6 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { requireUser } from "@/features/auth/authorization";
 
+export const instant = false;
+
 export default async function DashboardPage() {
   await connection();
   const principal = await requireUser();

@@ -40,7 +40,7 @@ export type ListingModerationActionState = {
 };
 
 const listingModerationSchema = z.object({
-  intent: z.enum(["approve", "reject", "publish", "archive", "badge"]),
+  intent: z.enum(["approve", "reject", "publish", "archive", "restore", "badge"]),
   revisionId: z.string().uuid("Select a valid listing revision."),
   propertyId: z.string().uuid("Select a valid property."),
   notes: z.string().trim().max(2000, "Keep review notes under 2,000 characters.").default(""),
@@ -179,8 +179,10 @@ export async function moderateListing(
           ? { name: "publish_listing" as const, args: { p_revision_id: value.revisionId }, message: "Listing published." }
           : value.intent === "archive"
             ? { name: "archive_listing" as const, args: { p_property_id: value.propertyId }, message: "Property archived." }
-            : { name: "set_listing_badge" as const, args: { p_revision_id: value.revisionId, p_badge: value.badge!, p_reason: value.reason }, message: "Listing badge updated." };
-    const result = await client.rpc(operation.name, operation.args);
+            : value.intent === "restore"
+              ? { name: "restore_listing" as const, args: { p_property_id: value.propertyId }, message: "Property restored." }
+              : { name: "set_listing_badge" as const, args: { p_revision_id: value.revisionId, p_badge: value.badge!, p_reason: value.reason }, message: "Listing badge updated." };
+    const result = await client.rpc(operation.name as never, operation.args as never);
     if (result.error) {
       if (result.error.code === "42501") return { ok: false, code: "FORBIDDEN", message: "This moderation action was not authorized." };
       if (result.error.code === "P0001" || result.error.code === "P0002") return { ok: false, code: "CONFLICT", message: "The listing state changed. Refresh before deciding again." };
@@ -189,7 +191,7 @@ export async function moderateListing(
     }
     revalidatePath("/admin/listings");
     revalidatePath(`/admin/listings/${value.revisionId}`);
-    if (value.intent === "publish" || value.intent === "archive" || value.intent === "badge") revalidatePath("/");
+    if (value.intent === "publish" || value.intent === "archive" || value.intent === "restore" || value.intent === "badge") revalidatePath("/");
     return { ok: true, message: operation.message };
   } catch (error) {
     if (error instanceof AuthorizationError) return listingAuthorizationFailure(error);

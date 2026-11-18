@@ -57,6 +57,7 @@ export async function deletePropertyDraftAction(
   revisionId: string,
   _state: ActionState,
 ): Promise<ActionState> {
+  void _state;
   return deleteDraft(revisionId);
 }
 

@@ -46,4 +46,16 @@ describe("AdminListingReviewPage", () => {
     harness.result = { data: null, error: { code: "42501" } };
     await expect(AdminListingReviewPage({ params: Promise.resolve({ id: REVISION_ID }) })).rejects.toThrow("NEXT_NOT_FOUND");
   });
+
+  it("displays the archived badge when the property is archived", async () => {
+    harness.result = {
+      data: {
+        ...revision,
+        properties: { ...revision.properties, archived_at: "2026-10-25T12:00:00Z" },
+      },
+      error: null,
+    };
+    render(await AdminListingReviewPage({ params: Promise.resolve({ id: REVISION_ID }) }));
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+  });
 });

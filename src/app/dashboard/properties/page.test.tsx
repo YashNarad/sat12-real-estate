@@ -43,8 +43,8 @@ vi.mock("@/app/actions/properties", () => ({
 
 vi.mock("@/components/dashboard/DeleteDraftButton", () => ({
   DeleteDraftButton: ({ revisionId }: { revisionId: string }) => (
-    <button aria-label="Delete this property draft" data-revision-id={revisionId} type="submit">
-      Delete
+    <button aria-label="Delete this draft revision" data-revision-id={revisionId} type="submit">
+      Delete draft
     </button>
   ),
 }));
@@ -70,20 +70,20 @@ describe("OwnerPropertiesPage", () => {
     expect(screen.getByRole("heading", { name: "Properties unavailable" })).toBeInTheDocument();
   });
 
-  it("renders a property card with Edit & photos and Delete buttons for each revision", async () => {
+  it("renders a property card with Edit & photos and Delete draft buttons for an editable draft revision on an already-published property", async () => {
     harness.resolvedWith = {
       data: [
         {
           id: "prop-1",
           slug: "nagpur-flat-1",
           archived_at: null,
-          published_revision_id: null,
+          published_revision_id: "rev-pub-1",
           property_revisions: [
             {
-              id: "rev-1",
+              id: "rev-2",
               title: "3BHK Flat in Civil Lines",
               status: "draft",
-              revision_number: 1,
+              revision_number: 2,
               rejection_reason: null,
               updated_at: "2026-10-20T12:00:00Z",
             },
@@ -96,10 +96,66 @@ describe("OwnerPropertiesPage", () => {
     expect(screen.getByRole("heading", { name: "3BHK Flat in Civil Lines" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit & photos" })).toHaveAttribute(
       "href",
-      "/dashboard/properties/rev-1",
+      "/dashboard/properties/rev-2",
     );
-    const deleteBtn = screen.getByRole("button", { name: "Delete this property draft" });
+    const deleteBtn = screen.getByRole("button", { name: "Delete this draft revision" });
     expect(deleteBtn).toBeInTheDocument();
-    expect(deleteBtn).toHaveAttribute("data-revision-id", "rev-1");
+    expect(deleteBtn).toHaveAttribute("data-revision-id", "rev-2");
+  });
+
+  it("does not render Delete draft button on first draft (when published_revision_id is null)", async () => {
+    harness.resolvedWith = {
+      data: [
+        {
+          id: "prop-1",
+          slug: "nagpur-flat-1",
+          archived_at: null,
+          published_revision_id: null,
+          property_revisions: [
+            {
+              id: "rev-1",
+              title: "Unpublished First Draft",
+              status: "draft",
+              revision_number: 1,
+              rejection_reason: null,
+              updated_at: "2026-10-20T12:00:00Z",
+            },
+          ],
+        },
+      ],
+      error: null,
+    };
+    render(await OwnerPropertiesPage());
+    expect(screen.getByRole("heading", { name: "Unpublished First Draft" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit & photos" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+  });
+
+  it("does not render Delete draft button when revision is published", async () => {
+    harness.resolvedWith = {
+      data: [
+        {
+          id: "prop-1",
+          slug: "nagpur-flat-1",
+          archived_at: null,
+          published_revision_id: "rev-1",
+          property_revisions: [
+            {
+              id: "rev-1",
+              title: "Published Listing",
+              status: "published",
+              revision_number: 1,
+              rejection_reason: null,
+              updated_at: "2026-10-20T12:00:00Z",
+            },
+          ],
+        },
+      ],
+      error: null,
+    };
+    render(await OwnerPropertiesPage());
+    expect(screen.getByRole("heading", { name: "Published Listing" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit & photos" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
   });
 });

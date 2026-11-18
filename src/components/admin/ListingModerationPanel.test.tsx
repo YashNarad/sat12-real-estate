@@ -27,4 +27,17 @@ describe("ListingModerationPanel", () => {
     expect(screen.getByRole("button", { name: "Update badge" })).toBeInTheDocument();
     expect(screen.getByLabelText("Badge audit reason")).toBeRequired();
   });
+
+  it("offers archiving for unarchived published listings", () => {
+    render(<ListingModerationPanel propertyId="20000000-0000-4000-8000-000000000001" revisionId="10000000-0000-4000-8000-000000000001" status="published" />);
+    expect(screen.getByRole("button", { name: "Archive property" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore property" })).not.toBeInTheDocument();
+  });
+
+  it("offers restore and status notice for archived listings", () => {
+    render(<ListingModerationPanel archivedAt="2026-10-25T00:00:00Z" propertyId="20000000-0000-4000-8000-000000000001" revisionId="10000000-0000-4000-8000-000000000001" status="published" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Property archived");
+    expect(screen.getByRole("button", { name: "Restore property" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archive property" })).not.toBeInTheDocument();
+  });
 });
