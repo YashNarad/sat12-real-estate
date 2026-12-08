@@ -1,13 +1,16 @@
 import { connection } from "next/server";
 
 import { OwnerAgentApprovalForm } from "@/components/admin/OwnerAgentApprovalForm";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import { requireAal2Admin } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const instant = false;
 
 export default async function AdminUsersPage() {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Admin user approvals" />;
   const client = await createServerClient();
   const principal = await requireAal2Admin({ client });
   const { data, error } = await client

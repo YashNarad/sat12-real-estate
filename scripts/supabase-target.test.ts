@@ -33,6 +33,18 @@ describe("validateSupabaseTarget", () => {
     expect(() => validateSupabaseTarget({ ...validInput, ...overrides })).toThrow();
   });
 
+  it("rejects targeting the production project reference from Vercel Preview", () => {
+    expect(() =>
+      validateSupabaseTarget({
+        ...validInput,
+        projectRef: "mveicefdvdgeyxalgnue",
+        approvedProjectRef: "mveicefdvdgeyxalgnue",
+        projectUrl: "https://mveicefdvdgeyxalgnue.supabase.co",
+        runtimeEnv: "preview",
+      }),
+    ).toThrow(/Vercel Preview cannot target the production Supabase project/);
+  });
+
   it("requires operation-specific approval for remote mutations", () => {
     expect(() =>
       validateSupabaseTarget({ ...validInput, operation: "migrate" }),

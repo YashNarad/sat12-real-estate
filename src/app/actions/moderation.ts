@@ -7,6 +7,7 @@ import {
   AuthorizationError,
   requireAal2Admin,
 } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 const ownerAgentApprovalSchema = z.object({
@@ -74,6 +75,13 @@ export async function approveOwnerAgent(
   _state: AdminRoleActionState,
   formData: FormData,
 ): Promise<AdminRoleActionState> {
+  if (isOfflineLocalDev()) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Administrator role changes require an isolated test environment and are disabled in offline mode.",
+    };
+  }
   try {
     const client = await createServerClient();
     const principal = await requireAal2Admin({ client });
@@ -161,6 +169,13 @@ export async function moderateListing(
   _state: ListingModerationActionState,
   formData: FormData,
 ): Promise<ListingModerationActionState> {
+  if (isOfflineLocalDev()) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Administrator moderation actions require an isolated test environment and are disabled in offline mode.",
+    };
+  }
   try {
     const client = await createServerClient();
     await requireAal2Admin({ client });

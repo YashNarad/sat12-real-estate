@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireRole } from "@/features/auth/authorization";
 import { enquiryStatusSchema, type EnquiryStatus } from "@/features/enquiries/schema";
 import { EnquiryStatusForm } from "@/components/enquiries/EnquiryStatusForm";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 interface EnquiryRow { id: string; name: string; email: string; phone: string | null; message: string; status: EnquiryStatus; created_at: string; submission_revision: { title: string } | null }
@@ -10,6 +12,7 @@ interface Query { eq(column: string, value: string): Query & { order(column: str
 interface EnquiryReadClient { from(table: "enquiries"): { select(columns: string): Query } }
 
 export default async function EnquiriesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Owner buyer enquiries" />;
   const principal = await requireRole(["owner_agent"]);
   const requested = (await searchParams).status;
   const status = enquiryStatusSchema.safeParse(requested).success ? requested as EnquiryStatus : null;

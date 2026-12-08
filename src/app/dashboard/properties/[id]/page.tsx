@@ -4,10 +4,13 @@ import { createRevision, deletePropertyImage, submitListing, updateDraft } from 
 import { PropertyEditor } from "@/components/dashboard/PropertyEditor";
 import { PropertyImageManager } from "@/components/dashboard/PropertyImageManager";
 import { LifecycleAction } from "@/components/dashboard/LifecycleAction";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 import type { ManagedRevision } from "@/types/managed-property";
 
 export default async function PropertyRevisionPage({ params }: { params: Promise<{ id: string }> }) {
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Property editing" />;
   const { id } = await params;
   const client = await createServerClient();
   const { data } = await client.from("property_revisions").select("id, property_id, revision_number, title, description, listing_intent, property_type, price_inr, locality, city, state, postal_code, latitude, longitude, bedrooms, bathrooms, area_sq_ft, construction_status, rera_approved, rera_number, status, rejection_reason, updated_at, properties!property_revisions_property_id_fkey!inner(id, published_revision_id), property_images(id, storage_path, alt_text, position)").eq("id", id).maybeSingle();

@@ -14,6 +14,7 @@ import {
 } from "@/features/enquiries/providers/dependencies";
 import { createEnquiryService, type EnquiryResult } from "@/features/enquiries/service";
 import { submitPublicEnquiry } from "@/features/enquiries/submission";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 export async function createEnquiryAction(
@@ -21,6 +22,13 @@ export async function createEnquiryAction(
   formData: FormData,
   dependenciesOverride?: EnquiryAbuseDependencies,
 ): Promise<EnquiryResult> {
+  if (isOfflineLocalDev()) {
+    return {
+      ok: false,
+      code: "BACKEND_UNAVAILABLE",
+      message: "Enquiry submissions are disabled in offline local development mode.",
+    };
+  }
   const enabled = process.env.SAT12_ENQUIRIES_ENABLED === "true";
   const requestHeaders = enabled ? await headers() : new Headers();
   const dependencies = enabled
@@ -43,6 +51,13 @@ export async function createEnquiryAction(
 }
 
 export async function updateEnquiryStatusAction(_state: EnquiryResult, formData: FormData): Promise<EnquiryResult> {
+  if (isOfflineLocalDev()) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Enquiry updates require an isolated test environment and are disabled in offline mode.",
+    };
+  }
   try {
     const principal = await requireUser();
     const isAuthorized =

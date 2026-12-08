@@ -3,13 +3,16 @@ import { connection } from "next/server";
 
 import { logoutAction } from "@/app/actions/auth";
 import { ManagementPortalShell } from "@/components/management/ManagementPortalShell";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import {
   AuthorizationError,
   requireAal2Admin,
 } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="The admin portal" />;
   let principal;
   try {
     principal = await requireAal2Admin();

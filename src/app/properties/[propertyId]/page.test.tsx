@@ -25,7 +25,8 @@ vi.mock("@/components/enquiries/EnquiryForm", () => ({
   EnquiryForm: ({ propertyTitle, submissionEnabled }: { propertyTitle: string; submissionEnabled: boolean }) => <div aria-label={`Enquiry form for ${propertyTitle}`}>{submissionEnabled ? "Enabled" : "Enquiries unavailable"}</div>,
 }));
 
-import { generateMetadata, PropertyDetailsContent } from "./page";
+import { PropertyDetailsContent } from "@/components/properties/PropertyDetailsContent";
+import { generateMetadata } from "./page";
 
 const publishedProperty: Property = {
   id: PROPERTY_ID,

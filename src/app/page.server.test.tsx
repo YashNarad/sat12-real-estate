@@ -19,7 +19,7 @@ vi.mock("@/components/properties/PropertyExplorer", () => ({
   ),
 }));
 
-import { PublishedPropertyExplorer } from "./page";
+import { PublishedPropertyExplorer } from "@/components/properties/PublishedPropertyExplorer";
 
 it("enters request time before loading repository data", async () => {
   harness.calls.length = 0;

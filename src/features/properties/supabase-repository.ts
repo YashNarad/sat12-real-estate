@@ -1,7 +1,8 @@
 import "server-only";
 
+import { NAGPUR_PROPERTIES } from "@/data/properties";
 import { createServerClient } from "@/lib/supabase/server";
-import { getPublicSupabaseEnvironment } from "@/lib/supabase/config";
+import { getPublicSupabaseEnvironment, isOfflineLocalDev } from "@/lib/supabase/config";
 import {
   PROPERTY_IMAGE_BUCKET,
   PROPERTY_IMAGE_CACHE_SECONDS,
@@ -119,12 +120,35 @@ export function createSupabasePropertyRepository(
   };
 }
 
-export async function getPublishedProperties() {
+export function createOfflinePropertyRepository(): PropertyRepository {
+  const properties = Object.freeze([...NAGPUR_PROPERTIES]);
+  return {
+    async listPublished() {
+      return properties;
+    },
+    async findPublishedById(id: string) {
+      return properties.find((property) => property.id === id) ?? null;
+    },
+  };
+}
+
+export async function getPublishedProperties(
+  environment: Record<string, string | undefined> = process.env,
+) {
+  if (isOfflineLocalDev(environment)) {
+    return createOfflinePropertyRepository().listPublished();
+  }
   const client = await createServerClient();
   return createSupabasePropertyRepository(client as unknown as PublicPropertyClient).listPublished();
 }
 
-export async function getPublishedProperty(id: string) {
+export async function getPublishedProperty(
+  id: string,
+  environment: Record<string, string | undefined> = process.env,
+) {
+  if (isOfflineLocalDev(environment)) {
+    return createOfflinePropertyRepository().findPublishedById(id);
+  }
   const client = await createServerClient();
   return createSupabasePropertyRepository(client as unknown as PublicPropertyClient).findPublishedById(id);
 }

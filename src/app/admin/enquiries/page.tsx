@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import {
   getAdminEnquiries,
   type AdminEnquiryRow,
 } from "@/features/enquiries/admin";
 import type { AdminEnquiryStatus } from "@/features/enquiries/schema";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 
 export const instant = false;
 
@@ -75,6 +77,7 @@ export default async function AdminEnquiriesPage({
   searchParams,
 }: AdminEnquiriesPageProps) {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Admin buyer enquiries" />;
   const { status, q, page } = await searchParams;
 
   const result = await getAdminEnquiries({

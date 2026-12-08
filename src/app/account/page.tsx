@@ -3,12 +3,15 @@ import { connection } from "next/server";
 
 import { logoutAction } from "@/app/actions/auth";
 import { ManagementPortalShell } from "@/components/management/ManagementPortalShell";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import { AuthorizationError, requireUser } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 
 export const instant = false;
 
 export default async function AccountPage() {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Account settings" />;
   let principal;
   try {
     principal = await requireUser();

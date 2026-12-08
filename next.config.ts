@@ -1,9 +1,19 @@
 import type { NextConfig } from "next";
 
+import {
+  isOfflineLocalDev,
+  resolveSupabaseImageRemotePatterns,
+} from "./src/lib/supabase/config";
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  env: {
+    NEXT_PUBLIC_VERCEL_ENV:
+      process.env.VERCEL_ENV ?? process.env.NEXT_PUBLIC_VERCEL_ENV ?? "",
+    NEXT_PUBLIC_OFFLINE_LOCAL_DEV: isOfflineLocalDev() ? "true" : "",
+  },
   experimental: {
     turbopackPluginRuntimeStrategy: "workerThreads",
     serverActions: {
@@ -13,13 +23,7 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "mveicefdvdgeyxalgnue.supabase.co",
-        pathname: "/storage/v1/object/sign/property-images/**",
-      },
-    ],
+    remotePatterns: resolveSupabaseImageRemotePatterns(),
   },
   turbopack: {
     rules: {

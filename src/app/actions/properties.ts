@@ -7,7 +7,16 @@ import { authorizePropertyImageUpload, deletePropertyImage as deleteImageWorkflo
 import { createPropertyManagementService } from "@/features/properties/management";
 import { createManagementClient } from "@/features/properties/management-supabase";
 import { imageInputSchema, propertyDraftFromFormData } from "@/features/properties/schemas";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import type { ActionState } from "@/types/managed-property";
+
+function offlineActionFailure(): ActionState {
+  return {
+    ok: false,
+    code: "FORBIDDEN",
+    message: "Property mutations require an isolated test environment and are disabled in offline mode.",
+  };
+}
 
 function authFailure(error: unknown): ActionState {
   return error instanceof AuthorizationError
@@ -22,6 +31,7 @@ async function context() {
 }
 
 export async function createDraft(_state: ActionState, formData: FormData): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try {
     const parsed = propertyDraftFromFormData(formData);
     if (!parsed.success) return { ok: false, code: "VALIDATION", message: "Check the highlighted fields.", fieldErrors: parsed.error.flatten().fieldErrors };
@@ -33,6 +43,7 @@ export async function createDraft(_state: ActionState, formData: FormData): Prom
 }
 
 export async function updateDraft(revisionId: string, _state: ActionState, formData: FormData): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try {
     const parsed = propertyDraftFromFormData(formData);
     if (!parsed.success) return { ok: false, code: "VALIDATION", message: "Check the highlighted fields.", fieldErrors: parsed.error.flatten().fieldErrors };
@@ -44,11 +55,13 @@ export async function updateDraft(revisionId: string, _state: ActionState, formD
 }
 
 export async function createRevision(propertyId: string): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try { const { service } = await context(); const result = await service.createRevision(propertyId); if (result.ok) revalidatePath("/dashboard/properties"); return result; }
   catch (error) { return authFailure(error); }
 }
 
 export async function deleteDraft(revisionId: string): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try { const { service } = await context(); const result = await service.deleteDraft(revisionId); if (result.ok) revalidatePath("/dashboard/properties"); return result; }
   catch (error) { return authFailure(error); }
 }
@@ -62,11 +75,13 @@ export async function deletePropertyDraftAction(
 }
 
 export async function submitListing(revisionId: string): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try { const { service } = await context(); const result = await service.submitListing(revisionId); if (result.ok) { revalidatePath("/dashboard/properties"); revalidatePath(`/dashboard/properties/${revisionId}`); } return result; }
   catch (error) { return authFailure(error); }
 }
 
 export async function recordPropertyImage(revisionId: string, propertyId: string, _state: ActionState, formData: FormData): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try {
     const { client, principal } = await context();
     const file = formData.get("image");
@@ -92,6 +107,7 @@ export async function recordPropertyImage(revisionId: string, propertyId: string
 }
 
 export async function deletePropertyImage(imageId: string, path: string, revisionId: string): Promise<ActionState> {
+  if (isOfflineLocalDev()) return offlineActionFailure();
   try {
     const { client } = await context();
     const image = await client.getImage(imageId, revisionId, path);

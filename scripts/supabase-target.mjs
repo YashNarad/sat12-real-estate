@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 const PROJECT_REF_PATTERN = /^[a-z0-9]{20}$/;
+const PRODUCTION_SUPABASE_PROJECT_REF = "mveicefdvdgeyxalgnue";
 const APPROVAL_REQUIRED_OPERATIONS = new Set([
   "test",
   "migrate",
@@ -36,6 +37,12 @@ export function validateSupabaseTarget(input) {
   }
   if (projectRef !== approvedProjectRef) {
     throw new Error("Target project does not match SAT12_APPROVED_PROJECT_REF.");
+  }
+  if (
+    (input.runtimeEnv === "preview") &&
+    projectRef === PRODUCTION_SUPABASE_PROJECT_REF
+  ) {
+    throw new Error("Vercel Preview cannot target the production Supabase project.");
   }
   if (!ALLOWED_OPERATIONS.has(operation)) {
     throw new Error(`Unsupported Supabase operation: ${operation}.`);
@@ -96,6 +103,7 @@ export function validateTargetFromEnvironment(operation, env = process.env) {
     dataConfirmed: env.SAT12_DEVELOPMENT_DATA_CONFIRMED,
     operation,
     operationApproval: env.SAT12_REMOTE_OPERATION_APPROVED,
+    runtimeEnv: env.VERCEL_ENV ?? env.NEXT_PUBLIC_VERCEL_ENV,
   });
 }
 

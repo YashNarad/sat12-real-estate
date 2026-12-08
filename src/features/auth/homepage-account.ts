@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { AuthorizationError, requireUser } from "./authorization";
 
 export interface HomepageAccount {
@@ -9,7 +10,11 @@ export interface HomepageAccount {
 
 export async function getHomepageAccount(
   options: { client?: unknown } = {},
+  environment: Record<string, string | undefined> = process.env,
 ): Promise<HomepageAccount | null> {
+  if (isOfflineLocalDev(environment)) {
+    return null;
+  }
   try {
     const principal = await requireUser(options);
     const displayName = principal.fullName?.trim() || principal.email || "Account";

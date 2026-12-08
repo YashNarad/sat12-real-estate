@@ -2,12 +2,15 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { deletePropertyDraftAction } from "@/app/actions/properties";
 import { DeleteDraftButton } from "@/components/dashboard/DeleteDraftButton";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const instant = false;
 
 export default async function OwnerPropertiesPage() {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Property management" />;
   const client = await createServerClient();
   // property_revisions is disambiguated via FK hint: properties has two FK relationships
   // to property_revisions (one-to-many via property_id, and the published_revision_id FK).

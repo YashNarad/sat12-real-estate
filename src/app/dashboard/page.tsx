@@ -1,12 +1,15 @@
 import { ArrowUpRight, Building2, ShieldCheck, UserCog } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import { requireUser } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 
 export const instant = false;
 
 export default async function DashboardPage() {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="The management dashboard" />;
   const principal = await requireUser();
   const primary = principal.role === "admin"
     ? { description: "Review submitted listings and keep publication decisions auditable.", href: "/admin/listings", icon: ShieldCheck, label: "Review properties" }

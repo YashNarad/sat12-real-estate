@@ -70,4 +70,18 @@ describe("Supabase session refresh proxy", () => {
   it("refreshes sessions on the homepage where account identity is rendered", () => {
     expect(proxyConfig.matcher).toContain("/");
   });
+
+  it("skips session refresh and creates no Supabase client in offline local development mode", async () => {
+    createSupabaseServerClient.mockClear();
+    getClaims.mockClear();
+    const request = new NextRequest("http://localhost:3000/");
+    const response = await updateSession(request, {
+      NODE_ENV: "development",
+      SAT12_OFFLINE_LOCAL_DEV: "true",
+    });
+
+    expect(response.status).toBe(200);
+    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(getClaims).not.toHaveBeenCalled();
+  });
 });

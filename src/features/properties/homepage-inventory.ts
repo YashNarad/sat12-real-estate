@@ -13,7 +13,14 @@ const DEVELOPMENT_DEMO_PROPERTIES = Object.freeze(NAGPUR_PROPERTIES.slice(0, 7))
 export function selectHomepageInventory(
   publishedProperties: readonly Property[],
   environment: string | undefined,
+  offlineLocalDev = false,
 ): HomepageInventory {
+  if (offlineLocalDev && environment === "development") {
+    return {
+      mode: "demo",
+      properties: publishedProperties.length > 0 ? publishedProperties : DEVELOPMENT_DEMO_PROPERTIES,
+    };
+  }
   if (environment === "development" && publishedProperties.length === 0) {
     return { mode: "demo", properties: DEVELOPMENT_DEMO_PROPERTIES };
   }

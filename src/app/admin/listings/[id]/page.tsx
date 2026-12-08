@@ -3,9 +3,10 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { ListingModerationPanel } from "@/components/admin/ListingModerationPanel";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import { requireAal2Admin } from "@/features/auth/authorization";
 import { createPropertyImageSignedUrl, PROPERTY_IMAGE_BUCKET } from "@/features/property-images/storage";
-import { getPublicSupabaseEnvironment } from "@/lib/supabase/config";
+import { getPublicSupabaseEnvironment, isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database.generated";
 
@@ -20,6 +21,7 @@ type ReviewRow = Revision & {
 function money(value: number) { return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value); }
 
 export default async function AdminListingReviewPage({ params }: { params: Promise<{ id: string }> }) {
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Admin listing review" />;
   const { id } = await params;
   const client = await createServerClient();
   await requireAal2Admin({ client });

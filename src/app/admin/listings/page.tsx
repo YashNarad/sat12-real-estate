@@ -1,13 +1,16 @@
 import { connection } from "next/server";
 import Link from "next/link";
 
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import { requireAal2Admin } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const instant = false;
 
 export default async function AdminListingsPage() {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Admin property moderation" />;
   const client = await createServerClient();
   await requireAal2Admin({ client });
   const { data, error } = await client.from("property_revisions")

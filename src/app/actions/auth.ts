@@ -13,18 +13,23 @@ import {
   verifyTotp,
 } from "@/features/auth/operations";
 import { createServerClient } from "@/lib/supabase/server";
-import { getTrustedSiteOrigin } from "@/lib/supabase/config";
+import { getTrustedSiteOrigin, isOfflineLocalDev } from "@/lib/supabase/config";
+
+const OFFLINE_AUTH_DISABLED_MESSAGE =
+  "Authentication and MFA are disabled in offline local development mode. Connect an isolated test environment to sign in.";
 
 function values(formData: FormData) {
   return Object.fromEntries(formData.entries());
 }
 
 export async function signupAction(_state: AuthActionState, formData: FormData) {
+  if (isOfflineLocalDev()) return { ok: false, message: OFFLINE_AUTH_DISABLED_MESSAGE };
   const client = await createServerClient();
   return signUpWithPassword(client.auth, values(formData), getTrustedSiteOrigin());
 }
 
 export async function loginAction(_state: AuthActionState, formData: FormData) {
+  if (isOfflineLocalDev()) return { ok: false, message: OFFLINE_AUTH_DISABLED_MESSAGE };
   const client = await createServerClient();
   const result = await loginWithPassword(client.auth, values(formData));
   if (!result.ok) return result;
@@ -47,11 +52,13 @@ export async function loginAction(_state: AuthActionState, formData: FormData) {
 }
 
 export async function recoverAction(_state: AuthActionState, formData: FormData) {
+  if (isOfflineLocalDev()) return { ok: false, message: OFFLINE_AUTH_DISABLED_MESSAGE };
   const client = await createServerClient();
   return requestPasswordRecovery(client.auth, values(formData), getTrustedSiteOrigin());
 }
 
 export async function updatePasswordAction(_state: AuthActionState, formData: FormData) {
+  if (isOfflineLocalDev()) return { ok: false, message: OFFLINE_AUTH_DISABLED_MESSAGE };
   const client = await createServerClient();
   try {
     await requireUser({ client });
@@ -62,6 +69,7 @@ export async function updatePasswordAction(_state: AuthActionState, formData: Fo
 }
 
 export async function logoutAction() {
+  if (isOfflineLocalDev()) redirect("/");
   const client = await createServerClient();
   await client.auth.signOut();
   redirect("/auth/login");
@@ -69,6 +77,7 @@ export async function logoutAction() {
 
 export async function enrollMfaAction(_state: AuthActionState) {
   void _state;
+  if (isOfflineLocalDev()) return { ok: false, message: OFFLINE_AUTH_DISABLED_MESSAGE };
   const client = await createServerClient();
   try {
     await requireUser({ client });
@@ -85,6 +94,7 @@ export async function enrollMfaAction(_state: AuthActionState) {
 }
 
 export async function verifyMfaAction(_state: AuthActionState, formData: FormData) {
+  if (isOfflineLocalDev()) return { ok: false, message: OFFLINE_AUTH_DISABLED_MESSAGE };
   const client = await createServerClient();
   try {
     await requireUser({ client });

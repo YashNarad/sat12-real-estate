@@ -7,7 +7,10 @@ const harness = vi.hoisted(() => ({ result: { data: null as unknown, error: null
 vi.mock("next/navigation", () => ({ notFound: harness.notFound }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("@/features/auth/authorization", () => ({ requireAal2Admin: vi.fn(async () => ({ role: "admin", aal: "aal2" })) }));
-vi.mock("@/lib/supabase/config", () => ({ getPublicSupabaseEnvironment: () => ({ url: "https://mveicefdvdgeyxalgnue.supabase.co" }) }));
+vi.mock("@/lib/supabase/config", () => ({
+  getPublicSupabaseEnvironment: () => ({ url: "https://mveicefdvdgeyxalgnue.supabase.co" }),
+  isOfflineLocalDev: () => false,
+}));
 vi.mock("@/features/property-images/storage", () => ({ PROPERTY_IMAGE_BUCKET: "property-images", createPropertyImageSignedUrl: vi.fn(async () => "https://mveicefdvdgeyxalgnue.supabase.co/signed/image") }));
 vi.mock("@/components/admin/ListingModerationPanel", () => ({ ListingModerationPanel: () => <div>Moderation controls</div> }));
 vi.mock("@/lib/supabase/server", () => ({

@@ -3,12 +3,18 @@ import "server-only";
 import { createServerClient as createSupabaseServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { getPublicSupabaseEnvironment } from "./config";
+import { getPublicSupabaseEnvironment, isOfflineLocalDev } from "./config";
 import type { Database } from "@/types/database.generated";
 
-export async function updateSession(request: NextRequest) {
+export async function updateSession(
+  request: NextRequest,
+  environment: Record<string, string | undefined> = process.env,
+) {
+  if (isOfflineLocalDev(environment)) {
+    return NextResponse.next({ request });
+  }
   let response = NextResponse.next({ request });
-  const { url, publishableKey } = getPublicSupabaseEnvironment();
+  const { url, publishableKey } = getPublicSupabaseEnvironment(environment);
   const supabase = createSupabaseServerClient<Database>(url, publishableKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),

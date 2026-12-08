@@ -5,13 +5,16 @@ import { connection } from "next/server";
 import { enrollMfaAction, logoutAction, verifyMfaAction } from "@/app/actions/auth";
 import { MfaEnrollmentForm, TotpChallengeForm } from "@/components/auth/MfaForm";
 import { ManagementPortalShell } from "@/components/management/ManagementPortalShell";
+import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import { AuthorizationError, requireUser, safeReturnPath } from "@/features/auth/authorization";
+import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const instant = false;
 
 export default async function MfaPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   await connection();
+  if (isOfflineLocalDev()) return <OfflinePortalNotice area="Multi-factor authentication" />;
   const client = await createServerClient();
   const next = safeReturnPath((await searchParams).next, "/account");
   let principal;
