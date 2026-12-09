@@ -36,13 +36,17 @@ describe("Task 2 cloud database test coverage", () => {
     );
 
     expect(anonymousSelectDenials).toHaveLength(2);
+    expect(source).toMatch(/service-role submission respects disabled database enquiry gate/i);
     expect(source).toMatch(/anonymous direct insert is denied/i);
-    expect(source).toMatch(/anonymous submits to a published property through the rpc/i);
+    expect(source).toMatch(/anonymous direct rpc call is denied/i);
+    expect(source).toMatch(/service-role submission without sender id is rejected by the database/i);
+    expect(source).toMatch(/authenticated direct rpc call is denied/i);
+    expect(source).toMatch(/service_role submits with verified sender identity through the rpc/i);
+    expect(source).toMatch(/unregistered sender id is rejected by the database/i);
     expect(source).toMatch(/sender reads own enquiry/i);
     expect(source).toMatch(/unrelated user cannot read enquiries/i);
     expect(source).toMatch(/recipient changes allowed status/i);
     expect(source).toMatch(/recipient cannot update buyer fields directly/i);
-    expect(source).toMatch(/authenticated sender submits through the rpc/i);
     expect(source).toMatch(/new property owner cannot read historic enquiry/i);
     expect(source).toMatch(/aal1 admin reads enquiries/i);
   });

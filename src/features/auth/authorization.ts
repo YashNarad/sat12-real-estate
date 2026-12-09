@@ -62,6 +62,9 @@ async function defaultClient(): Promise<AuthorizationClient> {
   return (await createServerClient()) as unknown as AuthorizationClient;
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function assuranceLevel(value: unknown): AssuranceLevel {
   return value === "aal2" ? "aal2" : "aal1";
 }
@@ -94,6 +97,68 @@ export function safeReturnPath(value: string | null | undefined, fallback = "/")
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return fallback;
+  }
+}
+
+export type BuyerSessionResult =
+  | { status: "anonymous" }
+  | { status: "authenticated"; id: string }
+  | { status: "failed"; code: AuthorizationCode | "SESSION_FAILED" };
+
+export async function resolveBuyerSession(
+  options: AuthorizationOptions = {},
+): Promise<BuyerSessionResult> {
+  void options.session;
+  try {
+    const client = (options.client ?? (await defaultClient())) as AuthorizationClient;
+    const claimsResult = await client.auth.getClaims();
+    if (claimsResult.error) {
+      return { status: "failed", code: "AUTH_REQUIRED" };
+    }
+    const claims = claimsResult.data?.claims;
+    if (claims === undefined || claims === null) {
+      // Genuinely absent claims: unauthenticated visitor
+      return { status: "anonymous" };
+    }
+
+    if (
+      typeof claims !== "object" ||
+      Array.isArray(claims) ||
+      !("sub" in claims) ||
+      typeof claims.sub !== "string" ||
+      !UUID_REGEX.test(claims.sub)
+    ) {
+      // Claims object exists, but subject claim is missing, empty, or malformed
+      return { status: "failed", code: "AUTH_REQUIRED" };
+    }
+
+    if (
+      typeof claims.exp !== "number" ||
+      Number.isNaN(claims.exp) ||
+      claims.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      // Session token is present but expired or malformed
+      return { status: "failed", code: "AUTH_REQUIRED" };
+    }
+
+    const id = claims.sub;
+    const userResult = await client.auth.getUser();
+    if (userResult.error || !userResult.data.user || userResult.data.user.id !== id) {
+      return { status: "failed", code: "AUTH_REQUIRED" };
+    }
+
+    const profileResult = await client
+      .from("profiles")
+      .select("role, full_name")
+      .eq("id", id)
+      .single();
+    if (profileResult.error || !profileResult.data) {
+      return { status: "failed", code: "PROFILE_REQUIRED" };
+    }
+
+    return { status: "authenticated", id };
+  } catch {
+    return { status: "failed", code: "AUTH_REQUIRED" };
   }
 }
 

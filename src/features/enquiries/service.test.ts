@@ -13,14 +13,43 @@ function client(error: unknown = null) {
 }
 
 describe("enquiry service", () => {
-  it("submits only buyer fields and the stable property ID", async () => {
+  it("rejects submission and requires auth when sender ID is omitted or null", async () => {
     const harness = client();
-    await expect(createEnquiryService(harness.value, { enabled: true }).submit(valid)).resolves.toMatchObject({ ok: true });
+    await expect(
+      createEnquiryService(harness.value, { enabled: true }).submit(valid),
+    ).resolves.toMatchObject({ ok: false, code: "AUTH_REQUIRED" });
+    expect(harness.rpc).not.toHaveBeenCalled();
+
+    await expect(
+      createEnquiryService(harness.value, { enabled: true }).submit(valid, null),
+    ).resolves.toMatchObject({ ok: false, code: "AUTH_REQUIRED" });
+    expect(harness.rpc).not.toHaveBeenCalled();
+  });
+
+  it("submits verified buyer fields with mandatory verified sender ID for authenticated buyers", async () => {
+    const harness = client();
+    const buyerId = "51000000-0000-4000-8000-000000000003";
+    await expect(
+      createEnquiryService(harness.value, { enabled: true }).submit(valid, buyerId),
+    ).resolves.toMatchObject({ ok: true });
     expect(harness.rpc).toHaveBeenCalledWith("submit_property_enquiry", {
-      p_property_id: valid.propertyId, p_name: valid.name, p_email: valid.email,
-      p_phone: valid.phone, p_message: valid.message,
+      p_property_id: valid.propertyId,
+      p_name: valid.name,
+      p_email: valid.email,
+      p_phone: valid.phone,
+      p_message: valid.message,
+      p_sender_id: buyerId,
     });
     expect(JSON.stringify(harness.rpc.mock.calls)).not.toContain("recipient");
+  });
+
+  it("fails validation and rejects invalid non-null sender ID without calling RPC", async () => {
+    const harness = client();
+    await expect(createEnquiryService(harness.value, { enabled: true }).submit(valid, "not-a-uuid")).resolves.toMatchObject({
+      ok: false,
+      code: "VALIDATION",
+    });
+    expect(harness.rpc).not.toHaveBeenCalled();
   });
 
   it("fails closed without calling the database while production submission is disabled", async () => {
@@ -34,10 +63,14 @@ describe("enquiry service", () => {
     ["SAT12_ENQUIRY_DUPLICATE", "DUPLICATE"],
     ["SAT12_ENQUIRY_RATE_LIMITED", "RATE_LIMITED"],
     ["SAT12_ENQUIRY_BACKEND_UNAVAILABLE", "BACKEND_UNAVAILABLE"],
+    ["SAT12_ENQUIRY_SENDER_REQUIRED", "AUTH_REQUIRED"],
     ["private SQL and identifiers", "SUBMISSION_FAILED"],
   ])("maps database failure safely", async (message, code) => {
     const harness = client({ message });
-    const result = await createEnquiryService(harness.value, { enabled: true }).submit(valid);
+    const result = await createEnquiryService(harness.value, { enabled: true }).submit(
+      valid,
+      "51000000-0000-4000-8000-000000000003",
+    );
     expect(result).toMatchObject({ ok: false, code });
     expect(JSON.stringify(result)).not.toContain("private SQL");
   });

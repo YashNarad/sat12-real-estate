@@ -9,6 +9,7 @@ import { HeaderAccount, HeaderAccountFallback } from "@/components/layout/Header
 import { PropertyImageGallery } from "@/components/listings/PropertyImageGallery";
 import { PropertyLocationMap } from "@/components/properties/PropertyLocationMap";
 import { EnquiryForm } from "@/components/enquiries/EnquiryForm";
+import { resolveBuyerSession } from "@/features/auth/authorization";
 import { getPublishedProperty } from "@/features/properties/supabase-repository";
 import { formatArea, formatINR } from "@/lib/formatters";
 
@@ -21,6 +22,9 @@ export async function PropertyDetailsContent({ propertyId }: { propertyId: strin
   if (!property) notFound();
 
   const images = property.images?.length ? property.images : [property.image];
+  const submissionEnabled = process.env.SAT12_ENQUIRIES_ENABLED === "true";
+  const buyerSession = submissionEnabled ? await resolveBuyerSession() : null;
+  const isAuthenticated = buyerSession?.status === "authenticated";
   const location = [property.locality, property.city, property.state, property.postalCode].filter(Boolean).join(", ");
   const facts = [
     { label: "Bedrooms", value: property.bedrooms || "—", icon: BedDouble },
@@ -84,7 +88,12 @@ export async function PropertyDetailsContent({ propertyId }: { propertyId: strin
               </div>
             </section>
 
-            <EnquiryForm propertyId={property.id} propertyTitle={property.title} submissionEnabled={process.env.SAT12_ENQUIRIES_ENABLED === "true"} />
+            <EnquiryForm
+              isAuthenticated={isAuthenticated}
+              propertyId={property.id}
+              propertyTitle={property.title}
+              submissionEnabled={submissionEnabled}
+            />
           </aside>
         </section>
       </main>

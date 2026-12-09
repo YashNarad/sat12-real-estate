@@ -2,27 +2,60 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({
   rpc: vi.fn(),
+  createEnquiryServiceClient: vi.fn(),
   headers: vi.fn(async () => new Headers()),
-  resolver: { resolve: vi.fn(async () => ({ status: "trusted" as const, ip: "198.51.100.10" })) },
+  resolver: {
+    resolve: vi.fn(
+      async () =>
+        ({ status: "trusted" as const, ip: "198.51.100.10" }) as import(
+        "@/features/enquiries/abuse-protection"
+        ).TrustedClientIpResult,
+    ),
+  },
   keyDeriver: { derive: vi.fn(async () => ({ status: "derived" as const, key: "opaque-key" })) },
-  limiter: { consume: vi.fn(async () => ({ status: "allowed" as const })) },
+  limiter: {
+    consume: vi.fn(
+      async () =>
+        ({ status: "allowed" as const }) as import(
+        "@/features/enquiries/abuse-protection"
+        ).DistributedRateLimitResult,
+    ),
+  },
   metrics: { record: vi.fn(async () => undefined) },
-  role: "owner_agent",
-  aal: "aal1",
-  mfaVerifiedAt: null as number | null,
+  sessionResult: { status: "anonymous" as const } as import("@/features/auth/authorization").BuyerSessionResult,
+  user: null as { id: string; role: "user" | "owner_agent" | "admin"; aal: "aal1" | "aal2"; mfaVerifiedAt: number | null } | null,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createServerClient: vi.fn(async () => ({ rpc: harness.rpc })) }));
-vi.mock("next/headers", () => ({ headers: harness.headers }));
-vi.mock("@/features/auth/authorization", () => ({
-  AuthorizationError: class AuthorizationError extends Error {},
-  requireUser: vi.fn(async () => ({ role: harness.role, aal: harness.aal, mfaVerifiedAt: harness.mfaVerifiedAt })),
-  hasRecentMfa: vi.fn((principal) => principal.aal === "aal2" && principal.mfaVerifiedAt !== null),
+vi.mock("@/lib/supabase/service-role", () => ({
+  createEnquiryServiceClient: harness.createEnquiryServiceClient,
 }));
+vi.mock("next/headers", () => ({ headers: harness.headers }));
+vi.mock("@/features/auth/authorization", () => {
+  class AuthorizationError extends Error {
+    constructor(public readonly code: string = "AUTH_REQUIRED") {
+      super(code);
+      this.name = "AuthorizationError";
+    }
+  }
+  return {
+    AuthorizationError,
+    requireUser: vi.fn(async () => {
+      if (!harness.user) throw new AuthorizationError("AUTH_REQUIRED");
+      return harness.user;
+    }),
+    resolveBuyerSession: vi.fn(async () => harness.sessionResult),
+    hasRecentMfa: vi.fn((principal) => principal.aal === "aal2" && principal.mfaVerifiedAt !== null),
+  };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import type { EnquiryAbuseDependencies } from "@/features/enquiries/abuse-protection";
-import { createEnquiryAction, updateEnquiryStatusAction } from "./enquiries";
+import { executeCreateEnquiryAction } from "@/features/enquiries/action-core";
+import {
+  createEnquiryAction,
+  updateEnquiryStatusAction,
+} from "./enquiries";
 
 function form(overrides: Record<string, string> = {}) {
   const data = new FormData();
@@ -50,15 +83,13 @@ function testDependencies(): EnquiryAbuseDependencies {
 describe("enquiry actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    harness.role = "owner_agent";
-    harness.aal = "aal1";
-    harness.mfaVerifiedAt = null;
+    harness.sessionResult = { status: "anonymous" };
+    harness.user = null;
+    harness.createEnquiryServiceClient.mockReturnValue({ rpc: harness.rpc });
     process.env.SAT12_ENQUIRIES_ENABLED = "true";
   });
 
   it("fails closed before Supabase when production abuse protection is unconfigured", async () => {
-    // When no override is passed and environment is not configured for Vercel+Upstash production,
-    // the action naturally uses unconfiguredDependencies and fails closed safely.
     await expect(
       createEnquiryAction({ ok: false, code: "VALIDATION", message: "" }, form()),
     ).resolves.toMatchObject({
@@ -66,43 +97,151 @@ describe("enquiry actions", () => {
       code: "BACKEND_UNAVAILABLE",
     });
     expect(harness.headers).toHaveBeenCalledTimes(1);
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
     expect(harness.rpc).not.toHaveBeenCalled();
   });
 
-  it("reports the backend disabled without reading headers or persisting buyer information", async () => {
+  it("reports the backend disabled without reading headers, session, or persisting buyer information", async () => {
     delete process.env.SAT12_ENQUIRIES_ENABLED;
     await expect(
       createEnquiryAction({ ok: false, code: "VALIDATION", message: "" }, form()),
     ).resolves.toMatchObject({ ok: false, code: "BACKEND_UNAVAILABLE" });
     expect(harness.headers).not.toHaveBeenCalled();
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
     expect(harness.rpc).not.toHaveBeenCalled();
   });
 
-  it("calls the existing RPC once after configured abuse protection allows", async () => {
+  it("fails closed when IP resolution is untrusted without calling service RPC", async () => {
+    harness.resolver.resolve.mockResolvedValueOnce({ status: "invalid", reason: "untrusted-source" });
+    await expect(
+      executeCreateEnquiryAction(
+        { ok: false, code: "VALIDATION", message: "" },
+        form(),
+        { dependencies: testDependencies() },
+      ),
+    ).resolves.toMatchObject({ ok: false, code: "BACKEND_UNAVAILABLE" });
+    expect(harness.limiter.consume).not.toHaveBeenCalled();
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
+    expect(harness.rpc).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when rate limited without calling service RPC", async () => {
+    harness.limiter.consume.mockResolvedValueOnce({
+      status: "limited",
+    });
+    await expect(
+      executeCreateEnquiryAction(
+        { ok: false, code: "VALIDATION", message: "" },
+        form(),
+        { dependencies: testDependencies() },
+      ),
+    ).resolves.toMatchObject({ ok: false, code: "RATE_LIMITED" });
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
+    expect(harness.rpc).not.toHaveBeenCalled();
+  });
+
+  it("stops anonymous visitors and requires sign in with AUTH_REQUIRED message without calling RPC", async () => {
+    harness.sessionResult = { status: "anonymous" };
+
+    await expect(
+      executeCreateEnquiryAction(
+        { ok: false, code: "VALIDATION", message: "" },
+        form(),
+        { dependencies: testDependencies() },
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      code: "AUTH_REQUIRED",
+      message: "Please sign in to send a property enquiry.",
+    });
+    expect(harness.limiter.consume).toHaveBeenCalledTimes(1);
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
+    expect(harness.rpc).not.toHaveBeenCalled();
+  });
+
+  it("preserves authenticated buyer sender_id when submitted by a signed-in buyer", async () => {
+    const buyerId = "51000000-0000-4000-8000-000000000003";
+    harness.sessionResult = { status: "authenticated", id: buyerId };
     harness.rpc.mockResolvedValueOnce({
       data: "33333333-3333-4333-8333-333333333333",
       error: null,
     });
 
     await expect(
-      createEnquiryAction(
+      executeCreateEnquiryAction(
         { ok: false, code: "VALIDATION", message: "" },
         form(),
-        testDependencies(),
+        { dependencies: testDependencies() },
       ),
     ).resolves.toMatchObject({ ok: true, code: "SUCCESS" });
     expect(harness.limiter.consume).toHaveBeenCalledTimes(1);
-    expect(harness.rpc).toHaveBeenCalledTimes(1);
+    expect(harness.createEnquiryServiceClient).toHaveBeenCalledTimes(1);
+    expect(harness.rpc).toHaveBeenCalledWith("submit_property_enquiry", {
+      p_property_id: "11111111-1111-4111-8111-111111111111",
+      p_name: "Dev Buyer",
+      p_email: "dev@example.com",
+      p_phone: "",
+      p_message: "Please arrange a viewing this weekend.",
+      p_sender_id: buyerId,
+    });
+  });
+
+  it("fails closed without creating an enquiry or calling RPC when session verification fails", async () => {
+    // A failed session verification (e.g. corrupt token, expired session, banned user) must NEVER create an anonymous enquiry
+    harness.sessionResult = { status: "failed", code: "AUTH_REQUIRED" };
+
+    await expect(
+      executeCreateEnquiryAction(
+        { ok: false, code: "VALIDATION", message: "" },
+        form(),
+        { dependencies: testDependencies() },
+      ),
+    ).resolves.toMatchObject({ ok: false, code: "SUBMISSION_FAILED" });
+
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
+    expect(harness.rpc).not.toHaveBeenCalled();
+  });
+
+  it("strictly ignores untrusted client-supplied senderId in formData", async () => {
+    const buyerId = "51000000-0000-4000-8000-000000000003";
+    harness.sessionResult = { status: "authenticated", id: buyerId };
+    harness.rpc.mockResolvedValueOnce({
+      data: "33333333-3333-4333-8333-333333333333",
+      error: null,
+    });
+
+    // Untrusted client attempts to inject another user's UUID via form data
+    const untrustedForm = form({
+      senderId: "51999999-0000-4000-8000-000000000099",
+      sender_id: "51999999-0000-4000-8000-000000000099",
+    });
+
+    await expect(
+      executeCreateEnquiryAction(
+        { ok: false, code: "VALIDATION", message: "" },
+        untrustedForm,
+        { dependencies: testDependencies() },
+      ),
+    ).resolves.toMatchObject({ ok: true, code: "SUCCESS" });
+
+    // The RPC receives the server-verified buyer ID, NOT the form injection
+    expect(harness.rpc).toHaveBeenCalledWith("submit_property_enquiry", expect.objectContaining({
+      p_sender_id: buyerId,
+    }));
   });
 
   it("does not retry or refund after a downstream RPC failure", async () => {
+    harness.sessionResult = {
+      status: "authenticated",
+      id: "51000000-0000-4000-8000-000000000003",
+    };
     harness.rpc.mockResolvedValueOnce({ data: null, error: { message: "provider failure" } });
 
     await expect(
-      createEnquiryAction(
+      executeCreateEnquiryAction(
         { ok: false, code: "VALIDATION", message: "" },
         form(),
-        testDependencies(),
+        { dependencies: testDependencies() },
       ),
     ).resolves.toMatchObject({ ok: false, code: "SUBMISSION_FAILED" });
     expect(harness.limiter.consume).toHaveBeenCalledTimes(1);
@@ -114,10 +253,10 @@ describe("enquiry actions", () => {
     try {
       (process.env as Record<string, string | undefined>).NODE_ENV = "production";
       await expect(
-        createEnquiryAction(
+        executeCreateEnquiryAction(
           { ok: false, code: "VALIDATION", message: "" },
           form(),
-          testDependencies(),
+          { dependencies: testDependencies() },
         ),
       ).rejects.toThrow("SAT12_ENQUIRY_INJECTED_DEPENDENCIES_FORBIDDEN_IN_PRODUCTION");
       expect(harness.rpc).not.toHaveBeenCalled();
@@ -126,8 +265,48 @@ describe("enquiry actions", () => {
     }
   });
 
+  it("exports createEnquiryAction with exactly two production arguments and delegates to executeCreateEnquiryAction", async () => {
+    expect(createEnquiryAction.length).toBe(2);
+    // When invoked without overrides, it uses the production flow (e.g. unconfigured dependencies fail closed)
+    await expect(
+      createEnquiryAction({ ok: false, code: "VALIDATION", message: "" }, form()),
+    ).resolves.toMatchObject({ ok: false, code: "BACKEND_UNAVAILABLE" });
+  });
+
+  it("strictly prevents caller-controlled overrides or clients from being accepted or forwarded", async () => {
+    expect(createEnquiryAction.length).toBe(2);
+
+    const maliciousClient = { rpc: vi.fn() };
+    const maliciousOverrides = {
+      dependencies: testDependencies(),
+      client: maliciousClient,
+    };
+
+    // Caller attempts to pass overrides as extra arguments to the production action
+    const untypedAction = createEnquiryAction as unknown as (
+      state: import("@/features/enquiries/service").EnquiryResult,
+      formData: FormData,
+      ...extra: unknown[]
+    ) => Promise<import("@/features/enquiries/service").EnquiryResult>;
+
+    const result = await untypedAction(
+      { ok: false, code: "VALIDATION", message: "" },
+      form(),
+      maliciousOverrides,
+      maliciousOverrides.dependencies,
+      maliciousClient,
+    );
+
+    // The action executes with standard unconfigured production dependencies and fails closed
+    expect(result).toMatchObject({ ok: false, code: "BACKEND_UNAVAILABLE" });
+    expect(maliciousClient.rpc).not.toHaveBeenCalled();
+    expect(harness.limiter.consume).not.toHaveBeenCalled();
+    expect(harness.createEnquiryServiceClient).not.toHaveBeenCalled();
+    expect(harness.rpc).not.toHaveBeenCalled();
+  });
+
   it("requires an owner role again inside the status action", async () => {
-    harness.role = "user";
+    harness.user = { id: "51000000-0000-4000-8000-000000000003", role: "user", aal: "aal1", mfaVerifiedAt: null };
     const data = new FormData();
     data.set("enquiryId", "22222222-2222-4222-8222-222222222222");
     data.set("status", "closed");
@@ -138,9 +317,7 @@ describe("enquiry actions", () => {
   });
 
   it("allows an administrator without MFA to update status", async () => {
-    harness.role = "admin";
-    harness.aal = "aal1";
-    harness.mfaVerifiedAt = null;
+    harness.user = { id: "51000000-0000-4000-8000-000000000004", role: "admin", aal: "aal1", mfaVerifiedAt: null };
     harness.rpc.mockResolvedValue({ data: "22222222-2222-4222-8222-222222222222", error: null });
     const data = new FormData();
     data.set("enquiryId", "22222222-2222-4222-8222-222222222222");
@@ -152,9 +329,7 @@ describe("enquiry actions", () => {
   });
 
   it("allows an AAL2 administrator to use the audited status RPC", async () => {
-    harness.role = "admin";
-    harness.aal = "aal2";
-    harness.mfaVerifiedAt = Math.floor(Date.now() / 1000);
+    harness.user = { id: "51000000-0000-4000-8000-000000000004", role: "admin", aal: "aal2", mfaVerifiedAt: Math.floor(Date.now() / 1000) };
     harness.rpc.mockResolvedValue({ data: "22222222-2222-4222-8222-222222222222", error: null });
     const data = new FormData();
     data.set("enquiryId", "22222222-2222-4222-8222-222222222222");

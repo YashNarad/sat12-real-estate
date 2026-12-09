@@ -1,4 +1,4 @@
-select extensions.plan(37);
+select extensions.plan(42);
 
 select extensions.ok(
   not has_column_privilege('authenticated', 'public.enquiries', 'property_id', 'INSERT')
@@ -43,40 +43,65 @@ update public.properties set published_revision_id = '53000000-0000-4000-8000-00
 update public.properties set published_revision_id = '53000000-0000-4000-8000-000000000005' where id = '52000000-0000-4000-8000-000000000005';
 select set_config('app.settings.enquiry_submissions_enabled', 'on', true);
 
+-- Verify service-role respects disabled enquiry gate
+select set_config('app.settings.enquiry_submissions_enabled', 'off', true);
+set local role service_role;
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Gate Test','gate@example.test','', 'Gate off must fail.')$$, '55000', 'SAT12_ENQUIRY_BACKEND_UNAVAILABLE', 'service-role submission respects disabled database enquiry gate');
+reset role;
+select set_config('app.settings.enquiry_submissions_enabled', 'on', true);
+
 set local role anon;
 select extensions.throws_ok($$select count(*) from public.enquiries$$, '42501', null, 'anonymous cannot list enquiries');
 select extensions.throws_ok($$insert into public.enquiries (property_id, property_revision_id_at_submission, recipient_id, name, email, message) values ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000001','Buyer','buyer@example.test','Direct inserts stay forbidden.')$$, '42501', null, 'anonymous direct insert is denied');
-select extensions.lives_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','buyer@example.test','', 'Please arrange a viewing this weekend.')$$, 'anonymous submits to a published property through the RPC');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','buyer@example.test','', 'Please arrange a viewing this weekend.')$$, '42501', null, 'anonymous direct rpc call is denied');
 reset role;
-select extensions.ok(exists(select 1 from public.enquiries where property_id='52000000-0000-4000-8000-000000000001' and property_revision_id_at_submission='53000000-0000-4000-8000-000000000001' and recipient_id='51000000-0000-4000-8000-000000000001' and sender_id is null), 'submission snapshots revision and trusted recipient');
+
+set local role service_role;
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','buyer@example.test','', 'Please arrange a viewing this weekend.', null)$$, '23502', 'SAT12_ENQUIRY_SENDER_REQUIRED', 'service-role submission without sender id is rejected by the database');
+select extensions.lives_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','buyer@example.test','', 'Please arrange a viewing this weekend.', '51000000-0000-4000-8000-000000000004'::uuid)$$, 'service_role submits with verified sender identity through the RPC');
+reset role;
+select extensions.ok(exists(select 1 from public.enquiries where property_id='52000000-0000-4000-8000-000000000001' and property_revision_id_at_submission='53000000-0000-4000-8000-000000000001' and recipient_id='51000000-0000-4000-8000-000000000001' and sender_id='51000000-0000-4000-8000-000000000004'), 'submission snapshots revision and trusted recipient');
 
 set local role anon;
 select extensions.throws_ok($$select count(*) from public.enquiries$$, '42501', null, 'anonymous still cannot read submitted buyer details');
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','buyer@example.test','', 'Please arrange a second viewing.')$$, '23505', 'SAT12_ENQUIRY_DUPLICATE', 'duplicate submission is rejected');
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000002','Buyer Name','draft@example.test','', 'This draft must not accept a lead.')$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'draft property is rejected');
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000003','Buyer Name','submitted@example.test','', 'This submission must not accept a lead.')$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'submitted property is rejected');
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000004','Buyer Name','rejected@example.test','', 'This rejected listing must not accept a lead.')$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'rejected property is rejected');
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000005','Buyer Name','archived@example.test','', 'This archived listing must not accept a lead.')$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'archived property is rejected');
-select extensions.throws_ok($$select public.submit_property_enquiry('52999999-0000-4000-8000-000000000099','Buyer Name','unknown@example.test','', 'This unknown listing must not accept a lead.')$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'unknown property is rejected');
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','malformed@example.test','not-a-phone!', 'This malformed phone must be rejected.')$$, '22023', 'SAT12_ENQUIRY_INVALID', 'malformed submission is rejected by the database');
+reset role;
+
+set local role service_role;
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','buyer@example.test','', 'Please arrange a second viewing.', '51000000-0000-4000-8000-000000000004'::uuid)$$, '23505', 'SAT12_ENQUIRY_DUPLICATE', 'duplicate submission is rejected');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000002','Buyer Name','draft@example.test','', 'This draft must not accept a lead.', '51000000-0000-4000-8000-000000000003'::uuid)$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'draft property is rejected');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000003','Buyer Name','submitted@example.test','', 'This submission must not accept a lead.', '51000000-0000-4000-8000-000000000003'::uuid)$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'submitted property is rejected');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000004','Buyer Name','rejected@example.test','', 'This rejected listing must not accept a lead.', '51000000-0000-4000-8000-000000000003'::uuid)$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'rejected property is rejected');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000005','Buyer Name','archived@example.test','', 'This archived listing must not accept a lead.', '51000000-0000-4000-8000-000000000003'::uuid)$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'archived property is rejected');
+select extensions.throws_ok($$select public.submit_property_enquiry('52999999-0000-4000-8000-000000000099','Buyer Name','unknown@example.test','', 'This unknown listing must not accept a lead.', '51000000-0000-4000-8000-000000000003'::uuid)$$, 'P0002', 'SAT12_ENQUIRY_PROPERTY_UNAVAILABLE', 'unknown property is rejected');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Buyer Name','malformed@example.test','not-a-phone!', 'This malformed phone must be rejected.', '51000000-0000-4000-8000-000000000003'::uuid)$$, '22023', 'SAT12_ENQUIRY_INVALID', 'malformed submission is rejected by the database');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
-select extensions.lives_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Signed-in Buyer','signed-in@example.test','', 'Please share the available viewing times.')$$, 'authenticated sender submits through the RPC');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Signed-in Buyer','signed-in@example.test','', 'Please share the available viewing times.')$$, '42501', null, 'authenticated direct rpc call is denied');
+reset role;
+
+-- Service role submits verified buyer identity without depending on caller JWT claims
+set local role service_role;
+select extensions.lives_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Signed-in Buyer','signed-in@example.test','', 'Please share the available viewing times.', '51000000-0000-4000-8000-000000000003'::uuid)$$, 'service_role submits with verified sender identity through the RPC');
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Spoofed Buyer','spoofed@example.test','', 'Spoofed sender must fail.', '51999999-0000-4000-8000-000000000099'::uuid)$$, '23503', 'SAT12_ENQUIRY_SENDER_NOT_FOUND', 'unregistered sender id is rejected by the database');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
 select extensions.is((select count(*) from public.enquiries where sender_id='51000000-0000-4000-8000-000000000003'), 1::bigint, 'sender reads own enquiry');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000003","aal":"aal1","role":"authenticated"}', true);
-select extensions.is((select count(*) from public.enquiries where sender_id is null), 0::bigint, 'unrelated user cannot read enquiries');
-select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries where sender_id is null limit 1), 'contacted')$$, '42501', 'SAT12_ENQUIRY_FORBIDDEN', 'unrelated user cannot change status');
+select extensions.is((select count(*) from public.enquiries where sender_id != '51000000-0000-4000-8000-000000000003'), 0::bigint, 'unrelated user cannot read enquiries');
+select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries where sender_id != '51000000-0000-4000-8000-000000000003' limit 1), 'contacted')$$, '42501', 'SAT12_ENQUIRY_FORBIDDEN', 'unrelated user cannot change status');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000001","aal":"aal1","role":"authenticated"}', true);
 select extensions.is((select count(*) from public.enquiries), 2::bigint, 'snapshotted recipient reads own enquiries');
-select extensions.lives_ok($$select public.update_enquiry_status((select id from public.enquiries where sender_id is null limit 1), 'contacted')$$, 'recipient changes allowed status');
+select extensions.lives_ok($$select public.update_enquiry_status((select id from public.enquiries where sender_id = '51000000-0000-4000-8000-000000000004' limit 1), 'contacted')$$, 'recipient changes allowed status');
 select extensions.throws_ok($$update public.enquiries set email='changed@example.test'$$, '42501', null, 'recipient cannot update buyer fields directly');
 select extensions.throws_ok($$update public.enquiries set recipient_id='51000000-0000-4000-8000-000000000002'$$, '42501', null, 'recipient cannot change snapshotted recipient');
 select extensions.throws_ok($$update public.enquiries set property_id='52000000-0000-4000-8000-000000000002'$$, '42501', null, 'recipient cannot change stable property');
@@ -109,7 +134,7 @@ update public.profiles set role='user' where id='51000000-0000-4000-8000-0000000
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"51000000-0000-4000-8000-000000000001","aal":"aal1","role":"authenticated"}', true);
 select extensions.is((select count(*) from public.enquiries), 0::bigint, 'downgraded recipient cannot read historic buyer details');
-select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries where sender_id is null limit 1), 'closed')$$, '42501', 'SAT12_ENQUIRY_FORBIDDEN', 'downgraded recipient cannot change enquiry status');
+select extensions.throws_ok($$select public.update_enquiry_status((select id from public.enquiries where sender_id = '51000000-0000-4000-8000-000000000004' limit 1), 'closed')$$, '42501', 'SAT12_ENQUIRY_FORBIDDEN', 'downgraded recipient cannot change enquiry status');
 reset role;
 
 set local role authenticated;
@@ -128,8 +153,8 @@ values
   ('52000000-0000-4000-8000-000000000003','53000000-0000-4000-8000-000000000003','51000000-0000-4000-8000-000000000001','Rate Test','rate@example.test','Existing rate-limit fixture two.',statement_timestamp()),
   ('52000000-0000-4000-8000-000000000004','53000000-0000-4000-8000-000000000004','51000000-0000-4000-8000-000000000001','Rate Test','rate@example.test','Existing rate-limit fixture three.',statement_timestamp());
 update public.properties set archived_at=null, published_revision_id='53000000-0000-4000-8000-000000000001' where id='52000000-0000-4000-8000-000000000001';
-set local role anon;
-select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Rate Test','rate@example.test','', 'The fourth hourly submission must fail.')$$, '54000', 'SAT12_ENQUIRY_RATE_LIMITED', 'global per-email hourly submission limit is enforced');
+set local role service_role;
+select extensions.throws_ok($$select public.submit_property_enquiry('52000000-0000-4000-8000-000000000001','Rate Test','rate@example.test','', 'The fourth hourly submission must fail.', '51000000-0000-4000-8000-000000000003'::uuid)$$, '54000', 'SAT12_ENQUIRY_RATE_LIMITED', 'global per-email hourly submission limit is enforced');
 reset role;
 
 select * from extensions.finish();

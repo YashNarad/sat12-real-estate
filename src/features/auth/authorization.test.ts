@@ -6,13 +6,16 @@ import {
   requireAal2Admin,
   requireRole,
   requireUser,
+  resolveBuyerSession,
   safeReturnPath,
 } from "./authorization";
 
 type Role = "user" | "owner_agent" | "admin";
 
 function client(input?: {
-  claims?: Record<string, unknown>;
+  claims?: Record<string, unknown> | null;
+  omitClaims?: boolean;
+  noClaimsData?: boolean;
   claimsError?: Error;
   userError?: Error;
   userId?: string;
@@ -29,27 +32,32 @@ function client(input?: {
   return {
     auth: {
       getClaims: vi.fn(async () => ({
-        data: input?.claimsError
+        data: input?.claimsError || input?.noClaimsData
           ? null
-          : {
-              claims: input?.claims ?? {
-                sub: "10000000-0000-4000-8000-000000000001",
-                email: "user@example.test",
-                aal: "aal1",
-                exp: Math.floor(Date.now() / 1000) + 3600,
+          : input?.omitClaims
+            ? { claims: undefined }
+            : {
+                claims:
+                  input?.claims === null
+                    ? null
+                    : (input?.claims ?? {
+                        sub: "10000000-0000-4000-8000-000000000001",
+                        email: "user@example.test",
+                        aal: "aal1",
+                        exp: Math.floor(Date.now() / 1000) + 3600,
+                      }),
               },
-            },
         error: input?.claimsError ?? null,
       })),
       getUser: vi.fn(async () => ({
         data: input?.userError
           ? { user: null }
           : {
-              user: {
-                id: input?.userId ?? defaultUserId,
-                email: "user@example.test",
-              },
+            user: {
+              id: input?.userId ?? defaultUserId,
+              email: "user@example.test",
             },
+          },
         error: input?.userError ?? null,
       })),
     },
@@ -198,5 +206,126 @@ describe("safe return paths", () => {
     expect(safeReturnPath("/dashboard/properties?status=draft")).toBe(
       "/dashboard/properties?status=draft",
     );
+  });
+});
+
+describe("resolveBuyerSession", () => {
+  it("treats a visitor with no claims (undefined or null) as anonymous", async () => {
+    await expect(
+      resolveBuyerSession({ client: client({ omitClaims: true }) }),
+    ).resolves.toEqual({ status: "anonymous" });
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: null }) }),
+    ).resolves.toEqual({ status: "anonymous" });
+
+    await expect(
+      resolveBuyerSession({ client: client({ noClaimsData: true }) }),
+    ).resolves.toEqual({ status: "anonymous" });
+  });
+
+  it("fails closed when claims object is empty ({})", async () => {
+    await expect(
+      resolveBuyerSession({ client: client({ claims: {} }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+  });
+
+  it("fails closed when sub is missing or invalid (empty or non-string)", async () => {
+    const validExp = Math.floor(Date.now() / 1000) + 3600;
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { exp: validExp } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { sub: "", exp: validExp } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { sub: 12345, exp: validExp } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+  });
+
+  it("fails closed when sub is not a valid UUID", async () => {
+    const validExp = Math.floor(Date.now() / 1000) + 3600;
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { sub: "not-a-uuid", exp: validExp } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+
+    await expect(
+      resolveBuyerSession({
+        client: client({
+          claims: { sub: "10000000-0000-0000-0000-000000000000-extra", exp: validExp },
+        }),
+      }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+  });
+
+  it("fails closed when exp is missing or invalid (non-numeric or NaN)", async () => {
+    const validSub = "10000000-0000-4000-8000-000000000001";
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { sub: validSub } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { sub: validSub, exp: "2099-01-01" } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+
+    await expect(
+      resolveBuyerSession({ client: client({ claims: { sub: validSub, exp: Number.NaN } }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+  });
+
+  it("fails closed when session token is expired", async () => {
+    await expect(
+      resolveBuyerSession({
+        client: client({
+          claims: {
+            sub: "10000000-0000-4000-8000-000000000001",
+            exp: Math.floor(Date.now() / 1000) - 10,
+          },
+        }),
+      }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+  });
+
+  it("returns authenticated status and buyer id for verified active session", async () => {
+    const buyerId = "10000000-0000-4000-8000-000000000001";
+    await expect(
+      resolveBuyerSession({ client: client({ userId: buyerId }) }),
+    ).resolves.toEqual({ status: "authenticated", id: buyerId });
+  });
+
+  it("fails closed when auth server rejects user or user ID mismatches", async () => {
+    await expect(
+      resolveBuyerSession({ client: client({ userError: new Error("user disabled") }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+
+    // ID mismatch: token claims say user A, auth server reports user B
+    await expect(
+      resolveBuyerSession({
+        client: client({
+          claims: {
+            sub: "10000000-0000-4000-8000-000000000001",
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          },
+          userId: "20000000-0000-4000-8000-000000000002",
+        }),
+      }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
+  });
+
+  it("fails closed when profile is missing or lookup fails", async () => {
+    await expect(
+      resolveBuyerSession({ client: client({ profileError: new Error("profile missing") }) }),
+    ).resolves.toEqual({ status: "failed", code: "PROFILE_REQUIRED" });
+  });
+
+  it("fails closed when claims verification returns error", async () => {
+    await expect(
+      resolveBuyerSession({ client: client({ claimsError: new Error("corrupt jwt") }) }),
+    ).resolves.toEqual({ status: "failed", code: "AUTH_REQUIRED" });
   });
 });

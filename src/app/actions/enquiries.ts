@@ -1,44 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import {
   AuthorizationError,
   requireUser,
 } from "@/features/auth/authorization";
-import type { EnquiryAbuseDependencies } from "@/features/enquiries/abuse-protection";
-import {
-  createEnquiryAbuseDependencies,
-  unconfiguredDependencies,
-} from "@/features/enquiries/providers/dependencies";
+import { executeCreateEnquiryAction } from "@/features/enquiries/action-core";
 import { createEnquiryService, type EnquiryResult } from "@/features/enquiries/service";
-import { submitPublicEnquiry } from "@/features/enquiries/submission";
 import { createServerClient } from "@/lib/supabase/server";
 
 export async function createEnquiryAction(
   _state: EnquiryResult,
   formData: FormData,
-  dependenciesOverride?: EnquiryAbuseDependencies,
 ): Promise<EnquiryResult> {
-  const enabled = process.env.SAT12_ENQUIRIES_ENABLED === "true";
-  const requestHeaders = enabled ? await headers() : new Headers();
-  const dependencies = enabled
-    ? createEnquiryAbuseDependencies(
-        process.env,
-        dependenciesOverride ? { injected: dependenciesOverride } : undefined,
-      )
-    : unconfiguredDependencies;
-
-  return submitPublicEnquiry({
-    enabled,
-    headers: requestHeaders,
-    formData,
-    dependencies,
-    submit: async (input) => {
-      const client = await createServerClient();
-      return createEnquiryService(client as never, { enabled: true }).submit(input);
-    },
-  });
+  return executeCreateEnquiryAction(_state, formData);
 }
 
 export async function updateEnquiryStatusAction(_state: EnquiryResult, formData: FormData): Promise<EnquiryResult> {
