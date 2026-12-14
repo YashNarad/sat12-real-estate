@@ -11,7 +11,8 @@ alter table public.enquiries
 create index enquiries_is_spam_created_idx
   on public.enquiries (is_spam, created_at desc);
 
-drop function public.submit_property_enquiry(uuid, text, text, text, text);
+drop function if exists public.submit_property_enquiry(uuid, text, text, text, text);
+drop function if exists public.submit_property_enquiry(uuid, text, text, text, text, uuid);
 
 create function public.submit_property_enquiry(
   p_property_id uuid,
@@ -19,8 +20,9 @@ create function public.submit_property_enquiry(
   p_email text,
   p_phone text,
   p_message text,
-  p_consent_accepted boolean,
-  p_consent_policy_version text
+  p_sender_id uuid default null,
+  p_consent_accepted boolean default false,
+  p_consent_policy_version text default null
 )
 returns uuid
 language plpgsql
@@ -36,6 +38,10 @@ declare
 begin
   if coalesce(current_setting('app.settings.enquiry_submissions_enabled', true), 'off') <> 'on' then
     raise exception using errcode = '55000', message = 'SAT12_ENQUIRY_BACKEND_UNAVAILABLE';
+  end if;
+
+  if p_sender_id is null then
+    raise exception using errcode = '42501', message = 'SAT12_ENQUIRY_SENDER_REQUIRED';
   end if;
 
   if coalesce(p_consent_accepted, false) is not true
@@ -86,7 +92,7 @@ begin
     property_id, property_revision_id_at_submission, sender_id, recipient_id,
     name, email, phone, message, consent_accepted_at, consent_policy_version
   ) values (
-    v_property.id, v_revision.id, (select auth.uid()), v_property.owner_id,
+    v_property.id, v_revision.id, p_sender_id, v_property.owner_id,
     trim(p_name), v_email, nullif(trim(p_phone), ''), trim(p_message),
     statement_timestamp(), v_policy_version
   ) returning id into v_enquiry_id;
@@ -132,8 +138,8 @@ begin
 end;
 $$;
 
-revoke all on function public.submit_property_enquiry(uuid, text, text, text, text, boolean, text) from public;
+revoke all on function public.submit_property_enquiry(uuid, text, text, text, text, uuid, boolean, text) from public, anon, authenticated;
 revoke all on function public.set_enquiry_spam(uuid, boolean) from public, anon;
 
-grant execute on function public.submit_property_enquiry(uuid, text, text, text, text, boolean, text) to anon, authenticated;
+grant execute on function public.submit_property_enquiry(uuid, text, text, text, text, uuid, boolean, text) to service_role;
 grant execute on function public.set_enquiry_spam(uuid, boolean) to authenticated;

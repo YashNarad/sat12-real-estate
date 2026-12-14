@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const harness = vi.hoisted(() => ({
   selected: "",
   fromCalls: 0,
-  requireAal2Admin: vi.fn(async () => ({ id: "admin-1", role: "admin", aal: "aal2" })),
+  requireAdmin: vi.fn(async () => ({ id: "admin-1", role: "admin", aal: "aal1" })),
   result: { data: [] as Array<Record<string, unknown>>, error: null as unknown },
 }));
 
@@ -32,7 +32,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 vi.mock("@/features/auth/authorization", () => ({
-  requireAal2Admin: harness.requireAal2Admin,
+  requireAdmin: harness.requireAdmin,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerClient: vi.fn(async () => ({
@@ -177,20 +177,20 @@ describe("AdminListingsPage", () => {
     harness.selected = "";
     harness.fromCalls = 0;
     harness.result = { data: [], error: null };
-    harness.requireAal2Admin.mockReset();
-    harness.requireAal2Admin.mockResolvedValue({ id: "admin-1", role: "admin", aal: "aal2" });
+    harness.requireAdmin.mockReset();
+    harness.requireAdmin.mockResolvedValue({ id: "admin-1", role: "admin", aal: "aal1" });
   });
 
-  it("handles an empty inventory after AAL2 authorization", async () => {
+  it("handles an empty inventory after admin authorization", async () => {
     render(await AdminListingsPage({ searchParams: Promise.resolve({}) }));
-    expect(harness.requireAal2Admin).toHaveBeenCalledTimes(1);
+    expect(harness.requireAdmin).toHaveBeenCalledTimes(1);
     expect(harness.selected).toContain("property_revisions!property_revisions_property_id_fkey");
     expect(harness.selected).toContain("profiles!properties_owner_id_fkey");
     expect(screen.getByRole("heading", { name: "No properties in inventory" })).toBeInTheDocument();
   });
 
-  it("blocks non-admin or non-AAL2 users before querying inventory", async () => {
-    harness.requireAal2Admin.mockRejectedValueOnce(new Error("ROLE_REQUIRED"));
+  it("blocks non-admin users before querying inventory", async () => {
+    harness.requireAdmin.mockRejectedValueOnce(new Error("ROLE_REQUIRED"));
 
     await expect(
       AdminListingsPage({ searchParams: Promise.resolve({}) }),

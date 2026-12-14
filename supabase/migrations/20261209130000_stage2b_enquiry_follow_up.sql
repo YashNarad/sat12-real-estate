@@ -25,7 +25,7 @@ begin
       v_enquiry.recipient_id = (select auth.uid())
       and private.is_owner_agent()
     )
-    or private.is_aal2_admin()
+    or private.is_admin()
   ) then
     raise exception using errcode = '42501', message = 'SAT12_ENQUIRY_FORBIDDEN';
   end if;
@@ -71,7 +71,7 @@ using (
           e.recipient_id = (select auth.uid())
           and private.is_owner_agent()
         )
-        or private.is_aal2_admin()
+        or private.is_admin()
       )
   )
 );
@@ -110,7 +110,7 @@ begin
       v_enquiry.recipient_id = (select auth.uid())
       and private.is_owner_agent()
     )
-    or private.is_aal2_admin()
+    or private.is_admin()
   ) then
     raise exception using errcode = '42501', message = 'SAT12_ENQUIRY_FORBIDDEN';
   end if;

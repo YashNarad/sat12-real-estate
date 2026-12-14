@@ -17,12 +17,12 @@ describe("Task 7 transactional database coverage", () => {
     for (const assertion of [
       "anonymous cannot set a badge",
       "non-admin cannot set a badge",
-      "aal1 admin cannot set a badge",
+      "owner_agent cannot set a badge",
       "missing revision is rejected",
       "invalid badge is rejected",
       "draft revision badge is rejected",
       "stale published revision badge is rejected",
-      "aal2 admin sets an approved revision badge",
+      "aal1 admin sets an approved revision badge",
       "badge change is recorded",
       "badge audit rows are immutable",
       "authenticated users have no direct badge update privilege",
@@ -38,8 +38,8 @@ describe("Task 7 transactional database coverage", () => {
       "admin cannot change own role",
       "self-role denial uses the stable error",
       "non-admin cannot change roles",
-      "aal1 admin cannot change roles",
-      "aal2 admin changes another user role",
+      "owner_agent cannot change roles",
+      "aal1 admin changes another user role",
       "authorized role change is audited",
     ]) {
       expect(sql).toMatch(new RegExp(assertion, "i"));

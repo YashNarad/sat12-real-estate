@@ -1,6 +1,6 @@
 import "server-only";
 
-import { requireAal2Admin } from "@/features/auth/authorization";
+import { requireAdmin } from "@/features/auth/authorization";
 import { createServerClient } from "@/lib/supabase/server";
 import {
   adminEnquiryStatusSchema,
@@ -86,8 +86,8 @@ export async function getAdminEnquiries(
 ): Promise<AdminEnquiriesResult> {
   const client = (options.client ?? (await createServerClient())) as SupabaseAdminClient;
 
-  // Strict server-side AAL2 admin authorization check
-  await requireAal2Admin({ client });
+  // Strict server-side admin role authorization check
+  await requireAdmin({ client });
 
   // Validate status filter
   const parsedStatus = adminEnquiryStatusSchema.safeParse(options.status);

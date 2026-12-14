@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   AuthorizationError,
   requireAal2Admin,
+  requireAdmin,
 } from "@/features/auth/authorization";
 import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
@@ -84,7 +85,7 @@ export async function approveOwnerAgent(
   }
   try {
     const client = await createServerClient();
-    const principal = await requireAal2Admin({ client });
+    const principal = await requireAdmin({ client });
     const parsed = ownerAgentApprovalSchema.safeParse({
       targetProfileId: formData.get("targetProfileId"),
       reason: formData.get("reason"),
@@ -178,14 +179,21 @@ export async function moderateListing(
   }
   try {
     const client = await createServerClient();
-    await requireAal2Admin({ client });
     const parsed = listingModerationSchema.safeParse({
       intent: formData.get("intent"), revisionId: formData.get("revisionId"), propertyId: formData.get("propertyId"),
       notes: formData.get("notes") ?? "", badge: formData.get("badge") || undefined, reason: formData.get("reason") ?? "",
     });
-    if (!parsed.success) return { ok: false, code: "VALIDATION", message: "Check the moderation details.", fieldErrors: parsed.error.flatten().fieldErrors };
+    if (!parsed.success) {
+      await requireAdmin({ client });
+      return { ok: false, code: "VALIDATION", message: "Check the moderation details.", fieldErrors: parsed.error.flatten().fieldErrors };
+    }
 
     const value = parsed.data;
+    if (value.intent === "archive" || value.intent === "restore") {
+      await requireAal2Admin({ client });
+    } else {
+      await requireAdmin({ client });
+    }
     const operation = value.intent === "approve"
       ? { name: "approve_listing" as const, args: { p_revision_id: value.revisionId, p_notes: value.notes || null }, message: "Listing approved." }
       : value.intent === "reject"

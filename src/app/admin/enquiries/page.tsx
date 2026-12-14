@@ -111,7 +111,7 @@ export default async function AdminEnquiriesPage({
               Buyer enquiries
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-              Audit and monitor buyer enquiries submitted for published properties with AAL2 protection.
+              Audit and monitor buyer enquiries submitted for published properties with administrative role protection.
             </p>
           </div>
 

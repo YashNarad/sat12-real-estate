@@ -1,6 +1,6 @@
 import "server-only";
 
-import { requireAal2Admin, requireRole } from "@/features/auth/authorization";
+import { requireAdmin, requireRole } from "@/features/auth/authorization";
 import { createServerClient } from "@/lib/supabase/server";
 
 export interface EnquiryNoteRow {
@@ -81,6 +81,6 @@ export async function getAdminEnquiryNotes(
   options: { client?: unknown } = {},
 ): Promise<EnquiryNotesResult> {
   const client = (options.client ?? (await createServerClient())) as SupabaseNotesClient;
-  await requireAal2Admin({ client });
+  await requireAdmin({ client });
   return fetchNotesForIds(client, enquiryIds);
 }

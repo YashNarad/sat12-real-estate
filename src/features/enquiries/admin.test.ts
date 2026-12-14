@@ -83,6 +83,11 @@ vi.mock("@/features/auth/authorization", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/auth/authorization")>();
   return {
     ...actual,
+    requireAdmin: vi.fn(async () => ({
+      id: "admin-uuid",
+      role: "admin",
+      aal: "aal1",
+    })),
     requireAal2Admin: vi.fn(async () => ({
       id: "admin-uuid",
       role: "admin",
@@ -102,22 +107,22 @@ describe("sanitizeEnquirySearchQuery", () => {
 });
 
 describe("getAdminEnquiries", () => {
-  it("enforces requireAal2Admin before querying database", async () => {
-    const { requireAal2Admin } = await import("@/features/auth/authorization");
+  it("enforces requireAdmin before querying database", async () => {
+    const { requireAdmin } = await import("@/features/auth/authorization");
     const { client, operations } = createMockSupabaseClient({});
 
     const result = await getAdminEnquiries({ client });
 
-    expect(requireAal2Admin).toHaveBeenCalledWith({ client });
+    expect(requireAdmin).toHaveBeenCalledWith({ client });
     expect(operations.find((op) => op.method === "from")?.args).toEqual(["enquiries"]);
     expect(result.enquiries).toHaveLength(1);
     expect(result.totalCount).toBe(1);
     expect(result.error).toBeNull();
   });
 
-  it("propagates AuthorizationError if user is not an AAL2 admin", async () => {
-    const { requireAal2Admin } = await import("@/features/auth/authorization");
-    vi.mocked(requireAal2Admin).mockRejectedValueOnce(new AuthorizationError("MFA_REQUIRED"));
+  it("propagates AuthorizationError if user is not an admin", async () => {
+    const { requireAdmin } = await import("@/features/auth/authorization");
+    vi.mocked(requireAdmin).mockRejectedValueOnce(new AuthorizationError("ROLE_REQUIRED"));
 
     const { client } = createMockSupabaseClient({});
 

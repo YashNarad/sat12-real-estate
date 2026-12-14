@@ -2,7 +2,7 @@ import { connection } from "next/server";
 
 import { OwnerAgentApprovalForm } from "@/components/admin/OwnerAgentApprovalForm";
 import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
-import { requireAal2Admin } from "@/features/auth/authorization";
+import { requireAdmin } from "@/features/auth/authorization";
 import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 
@@ -12,7 +12,7 @@ export default async function AdminUsersPage() {
   await connection();
   if (isOfflineLocalDev()) return <OfflinePortalNotice area="Admin user approvals" />;
   const client = await createServerClient();
-  const principal = await requireAal2Admin({ client });
+  const principal = await requireAdmin({ client });
   const { data, error } = await client
     .from("profiles")
     .select("id, full_name, role, agency_name, created_at")
@@ -30,7 +30,7 @@ export default async function AdminUsersPage() {
         Owner and agent approvals
       </h1>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-        Every approval requires your recent MFA session, the exact target profile, and an audit reason.
+        Every approval requires administrator authorization, the exact target profile, and an audit reason.
       </p>
 
       {error ? (

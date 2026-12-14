@@ -38,11 +38,11 @@ it("covers the approved private Storage threat model", async () => {
     "anonymous retains no private schema access",
     "owner reads own draft image metadata",
     "owner cannot read cross-property image metadata",
-    "aal1 admin cannot read private image metadata",
-    "aal2 admin reads private image metadata",
+    "non-admin cannot read private image metadata",
+    "aal1 admin reads private image metadata",
     "owner reads own revision image",
-    "aal1 admin cannot read private image",
-    "aal2 admin reads private image",
+    "non-admin cannot read private image",
+    "aal1 admin reads private image",
   ]) {
     expect(source).toMatch(new RegExp(description, "i"));
   }

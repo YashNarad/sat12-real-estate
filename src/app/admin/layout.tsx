@@ -6,7 +6,7 @@ import { ManagementPortalShell } from "@/components/management/ManagementPortalS
 import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import {
   AuthorizationError,
-  requireAal2Admin,
+  requireAdmin,
 } from "@/features/auth/authorization";
 import { isOfflineLocalDev } from "@/lib/supabase/config";
 
@@ -15,14 +15,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (isOfflineLocalDev()) return <OfflinePortalNotice area="The admin portal" />;
   let principal;
   try {
-    principal = await requireAal2Admin();
+    principal = await requireAdmin();
   } catch (error) {
     if (error instanceof AuthorizationError) {
       if (error.code === "AUTH_REQUIRED") {
         redirect("/auth/login?next=%2Fadmin%2Fusers");
-      }
-      if (error.code === "MFA_REQUIRED") {
-        redirect("/auth/mfa?next=%2Fadmin%2Fusers");
       }
       redirect("/account");
     }

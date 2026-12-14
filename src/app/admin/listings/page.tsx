@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { AdminListingArchiveControl } from "@/components/admin/AdminListingArchiveControl";
 import { AdminPermanentDeleteControl } from "@/components/admin/AdminPermanentDeleteControl";
 import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
-import { requireAal2Admin } from "@/features/auth/authorization";
+import { requireAdmin } from "@/features/auth/authorization";
 import {
   ADMIN_INVENTORY_TABS,
   buildAdminInventory,
@@ -69,7 +69,7 @@ export default async function AdminListingsPage({
   await connection();
   if (isOfflineLocalDev()) return <OfflinePortalNotice area="Admin property moderation" />;
   const client = await createServerClient();
-  await requireAal2Admin({ client });
+  await requireAdmin({ client });
 
   const resolvedSearchParams = await searchParams;
   const activeFilter = parseAdminInventoryFilter(resolvedSearchParams.status);

@@ -14,6 +14,10 @@ vi.mock("@/features/auth/authorization", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/auth/authorization")>();
   return {
     ...actual,
+    requireAdmin: vi.fn(async () => {
+      if (authHarness.authError) throw authHarness.authError;
+      return { id: "admin-1", role: "admin", aal: "aal1" };
+    }),
     requireAal2Admin: vi.fn(async () => {
       if (authHarness.authError) throw authHarness.authError;
       return { id: "admin-1", role: "admin", aal: "aal2" };
@@ -203,12 +207,12 @@ describe("storage orphan retention cleanup service", () => {
       return { client, selectCalls };
     }
 
-    it("requires AAL2 admin authorization and rejects non-admin/AAL1 callers", async () => {
+    it("requires admin authorization and rejects unauthenticated or non-admin callers", async () => {
       const { client } = createCountClient([]);
-      authHarness.authError = new AuthorizationError("MFA_REQUIRED");
+      authHarness.authError = new AuthorizationError("AUTH_REQUIRED");
 
       await expect(getRetentionQueueSummary({ client })).rejects.toMatchObject({
-        code: "MFA_REQUIRED",
+        code: "AUTH_REQUIRED",
       });
       expect(client.from).not.toHaveBeenCalled();
 

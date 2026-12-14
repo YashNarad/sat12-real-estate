@@ -1,4 +1,4 @@
-import { requireAal2Admin } from "@/features/auth/authorization";
+import { requireAdmin } from "@/features/auth/authorization";
 import { createServerClient } from "@/lib/supabase/server";
 
 export interface RetentionQueueCandidate {
@@ -59,7 +59,7 @@ export async function getRetentionQueueSummary(
   options: { client?: unknown; now?: Date } = {},
 ): Promise<RetentionQueueSummary> {
   const client = (options.client ?? (await createServerClient())) as RetentionQueueReadClient;
-  await requireAal2Admin({ client });
+  await requireAdmin({ client });
 
   const nowIso = (options.now ?? new Date()).toISOString();
 

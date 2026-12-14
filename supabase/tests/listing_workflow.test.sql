@@ -21,14 +21,14 @@ select extensions.lives_ok($$select public.submit_listing('43000000-0000-4000-80
 reset role;
 
 set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000001","aal":"aal1","role":"authenticated"}', true);
+select extensions.throws_ok($$select public.approve_listing('43000000-0000-4000-8000-000000000001', 'reviewed')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner cannot approve');
+select extensions.throws_ok($$select public.reject_listing('43000000-0000-4000-8000-000000000001', 'not suitable')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner cannot reject');
+select extensions.throws_ok($$select public.publish_listing('43000000-0000-4000-8000-000000000001')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner cannot publish');
+select extensions.throws_ok($$select public.archive_listing('42000000-0000-4000-8000-000000000001')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'owner cannot archive');
 select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
-select extensions.throws_ok($$select public.approve_listing('43000000-0000-4000-8000-000000000001', 'reviewed')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot approve');
-select extensions.throws_ok($$select public.reject_listing('43000000-0000-4000-8000-000000000001', 'not suitable')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot reject');
-select extensions.throws_ok($$select public.publish_listing('43000000-0000-4000-8000-000000000001')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot publish');
-select extensions.throws_ok($$select public.archive_listing('42000000-0000-4000-8000-000000000001')$$, '42501', 'SAT12_AAL2_ADMIN_REQUIRED', 'aal1 admin cannot archive');
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal2","role":"authenticated"}', true);
 select extensions.throws_ok($$select public.reject_listing('43000000-0000-4000-8000-000000000001', '')$$, '23514', 'SAT12_REJECTION_NOTES_REQUIRED', 'rejection notes are required');
-select extensions.lives_ok($$select public.reject_listing('43000000-0000-4000-8000-000000000001', 'needs correction')$$, 'aal2 admin rejects submitted revision');
+select extensions.lives_ok($$select public.reject_listing('43000000-0000-4000-8000-000000000001', 'needs correction')$$, 'aal1 admin rejects submitted revision');
 reset role;
 
 set local role authenticated;
@@ -37,12 +37,12 @@ select extensions.lives_ok($$select public.submit_listing('43000000-0000-4000-80
 reset role;
 
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal2","role":"authenticated"}', true);
-select extensions.lives_ok($$select public.approve_listing('43000000-0000-4000-8000-000000000001', 'reviewed')$$, 'aal2 admin approves submitted revision');
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
+select extensions.lives_ok($$select public.approve_listing('43000000-0000-4000-8000-000000000001', 'reviewed')$$, 'aal1 admin approves submitted revision');
 select extensions.throws_ok($$select public.approve_listing('43000000-0000-4000-8000-000000000001', 'again')$$, 'P0001', 'SAT12_STALE_REVISION_STATE', 'repeated approval is rejected');
 select extensions.is((select count(*) from public.listing_approvals where revision_id = '43000000-0000-4000-8000-000000000001'), 2::bigint, 'one audit row exists for each successful decision');
 select extensions.is((select published_revision_id from public.properties where id = '42000000-0000-4000-8000-000000000001'), null::uuid, 'approval does not publish');
-select extensions.lives_ok($$select public.publish_listing('43000000-0000-4000-8000-000000000001')$$, 'aal2 admin publishes approved revision');
+select extensions.lives_ok($$select public.publish_listing('43000000-0000-4000-8000-000000000001')$$, 'aal1 admin publishes approved revision');
 select extensions.throws_ok($$update public.listing_approvals set notes = 'tampered' where revision_id = '43000000-0000-4000-8000-000000000001'$$, '42501', null, 'approval audit rows are immutable');
 reset role;
 
@@ -66,7 +66,7 @@ from public.property_revisions where property_id = '42000000-0000-4000-8000-0000
 select public.submit_listing((select id from public.property_revisions where property_id = '42000000-0000-4000-8000-000000000001' and status = 'draft'));
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal2","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"41000000-0000-4000-8000-000000000002","aal":"aal1","role":"authenticated"}', true);
 select public.approve_listing((select id from public.property_revisions where property_id = '42000000-0000-4000-8000-000000000001' and status = 'submitted'), 'revision two reviewed');
 select public.publish_listing((select id from public.property_revisions where property_id = '42000000-0000-4000-8000-000000000001' and status = 'approved'));
 select extensions.is((select slug from public.properties where id = '42000000-0000-4000-8000-000000000001'), 'workflow-stable-slug', 'stable slug survives revision publication');

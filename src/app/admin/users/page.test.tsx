@@ -10,6 +10,7 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("@/features/auth/authorization", () => ({
+  requireAdmin: vi.fn(async () => ({ id: ADMIN_ID, role: "admin", aal: "aal1" })),
   requireAal2Admin: vi.fn(async () => ({ id: ADMIN_ID, role: "admin", aal: "aal2" })),
 }));
 vi.mock("@/app/actions/moderation", () => ({

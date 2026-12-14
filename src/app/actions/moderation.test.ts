@@ -29,6 +29,10 @@ vi.mock("@/features/auth/authorization", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/auth/authorization")>();
   return {
     ...actual,
+    requireAdmin: vi.fn(async () => {
+      if (harness.authError) throw harness.authError;
+      return { id: ADMIN_ID, role: "admin", aal: "aal1" };
+    }),
     requireAal2Admin: vi.fn(async () => {
       if (harness.authError) throw harness.authError;
       return { id: ADMIN_ID, role: "admin", aal: "aal2" };
@@ -77,12 +81,12 @@ describe("owner/agent approval action", () => {
     harness.revalidated.length = 0;
   });
 
-  it("rejects unauthenticated, non-admin, and AAL1 requests before the RPC", async () => {
-    for (const code of ["AUTH_REQUIRED", "ROLE_REQUIRED", "MFA_REQUIRED"] as const) {
+  it("rejects unauthenticated and non-admin requests before the RPC", async () => {
+    for (const code of ["AUTH_REQUIRED", "ROLE_REQUIRED"] as const) {
       harness.authError = new AuthorizationError(code);
       const result = await approveOwnerAgent({ ok: false, message: "" }, form());
       expect(result.ok).toBe(false);
-      expect(result.code).toBe(code === "AUTH_REQUIRED" ? "AUTH_REQUIRED" : code === "MFA_REQUIRED" ? "MFA_REQUIRED" : "FORBIDDEN");
+      expect(result.code).toBe(code === "AUTH_REQUIRED" ? "AUTH_REQUIRED" : "FORBIDDEN");
       expect(harness.rpcCalls).toHaveLength(0);
     }
   });
@@ -179,8 +183,13 @@ describe("listing moderation action", () => {
     expect(harness.moderationRpcCalls).toEqual([{ name, args }]);
   });
 
-  it("fails closed before RPC execution without a recent AAL2 Admin session", async () => {
-    for (const intent of ["approve", "archive", "restore"] as const) {
+  it("fails closed before RPC execution without an admin session for routine moderation and AAL2 for archive/restore", async () => {
+    for (const intent of ["approve", "reject", "publish"] as const) {
+      harness.authError = new AuthorizationError("ROLE_REQUIRED");
+      await expect(moderateListing({ ok: false, message: "" }, moderationForm(intent))).resolves.toMatchObject({ ok: false, code: "FORBIDDEN" });
+      expect(harness.moderationRpcCalls).toHaveLength(0);
+    }
+    for (const intent of ["archive", "restore"] as const) {
       harness.authError = new AuthorizationError("MFA_REQUIRED");
       await expect(moderateListing({ ok: false, message: "" }, moderationForm(intent))).resolves.toMatchObject({ ok: false, code: "MFA_REQUIRED" });
       expect(harness.moderationRpcCalls).toHaveLength(0);

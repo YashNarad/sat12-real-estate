@@ -49,6 +49,7 @@ vi.mock("@/features/auth/authorization", async (importOriginal) => {
   return {
     ...actual,
     requireRole: vi.fn(async () => ({ id: "owner-a", role: "owner_agent" })),
+    requireAdmin: vi.fn(async () => ({ id: "admin-1", role: "admin", aal: "aal1" })),
     requireAal2Admin: vi.fn(async () => ({ id: "admin-1", role: "admin", aal: "aal2" })),
   };
 });
@@ -79,9 +80,9 @@ describe("enquiry follow-up notes retrieval", () => {
     });
   });
 
-  it("enforces AAL2 admin authorization for admin notes retrieval", async () => {
-    const { requireAal2Admin } = await import("@/features/auth/authorization");
-    vi.mocked(requireAal2Admin).mockRejectedValueOnce(new AuthorizationError("MFA_REQUIRED"));
+  it("enforces admin authorization for admin notes retrieval", async () => {
+    const { requireAdmin } = await import("@/features/auth/authorization");
+    vi.mocked(requireAdmin).mockRejectedValueOnce(new AuthorizationError("ROLE_REQUIRED"));
     const { client } = createMockNotesClient({});
 
     await expect(getAdminEnquiryNotes(["enq-1"], { client })).rejects.toThrow(AuthorizationError);

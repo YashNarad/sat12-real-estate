@@ -22,6 +22,10 @@ vi.mock("@/features/auth/authorization", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/auth/authorization")>();
   return {
     ...actual,
+    requireAdmin: vi.fn(async () => {
+      if (harness.authError) throw harness.authError;
+      return { role: "admin", aal: "aal1" };
+    }),
     requireAal2Admin: vi.fn(async () => {
       if (harness.authError) throw harness.authError;
       return { role: "admin", aal: "aal2" };
