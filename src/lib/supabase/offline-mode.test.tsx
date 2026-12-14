@@ -140,7 +140,7 @@ describe("SAT12 offline local development mode", () => {
     render(await OwnerPropertiesPage());
     render(NewPropertyPage());
     render(await AdminLayout({ children: <div>Child</div> }));
-    render(await AdminListingsPage());
+    render(await AdminListingsPage({ searchParams: Promise.resolve({}) }));
     render(await AdminUsersPage());
     render(await AdminEnquiriesPage({ searchParams: Promise.resolve({}) }));
     render(await AccountPage());

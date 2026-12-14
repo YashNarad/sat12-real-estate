@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect } from "react";
 
 import { moderateListing, type ListingModerationActionState } from "@/app/actions/moderation";
 import type { RevisionStatus } from "@/types/managed-property";
@@ -8,8 +9,12 @@ import type { RevisionStatus } from "@/types/managed-property";
 const initialState: ListingModerationActionState = { ok: false, message: "" };
 
 function ModerationForm({ children, intent, propertyId, revisionId }: { children: React.ReactNode; intent: string; propertyId: string; revisionId: string }) {
+  const router = useRouter();
   const [state, action, pending] = useActionState(moderateListing, initialState);
-  return <form action={action} className="rounded-xl border border-zinc-200 bg-white p-5"><input name="intent" type="hidden" value={intent} /><input name="propertyId" type="hidden" value={propertyId} /><input name="revisionId" type="hidden" value={revisionId} />{children}<p aria-live="polite" className={`mt-3 text-sm ${state.ok ? "text-emerald-700" : "text-red-700"}`}>{state.message}</p><button className="mt-4 min-h-11 rounded-lg bg-[var(--sat-red)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" disabled={pending || state.ok} type="submit">{pending ? "Working…" : state.ok ? "Completed" : intent === "approve" ? "Approve listing" : intent === "reject" ? "Reject listing" : intent === "publish" ? "Publish listing" : intent === "archive" ? "Archive property" : intent === "restore" ? "Restore property" : "Update badge"}</button></form>;
+  useEffect(() => {
+    if (state.ok) router.refresh();
+  }, [router, state.ok]);
+  return <form action={action} className="rounded-xl border border-zinc-200 bg-white p-5"><input name="intent" type="hidden" value={intent} /><input name="propertyId" type="hidden" value={propertyId} /><input name="revisionId" type="hidden" value={revisionId} />{children}{state.message ? <p aria-live="polite" className={`mt-3 text-sm ${state.ok ? "text-emerald-700" : "text-red-700"}`} role={state.ok ? "status" : "alert"}>{state.message}</p> : null}<button className="mt-4 min-h-11 rounded-lg bg-[var(--sat-red)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" disabled={pending || state.ok} type="submit">{pending ? "Working…" : state.ok ? "Completed" : intent === "approve" ? "Approve listing" : intent === "reject" ? "Reject listing" : intent === "publish" ? "Publish listing" : intent === "archive" ? "Archive property" : intent === "restore" ? "Restore property" : "Update badge"}</button></form>;
 }
 
 export function ListingModerationPanel({ propertyId, revisionId, status, archivedAt }: { propertyId: string; revisionId: string; status: RevisionStatus; archivedAt?: string | null }) {

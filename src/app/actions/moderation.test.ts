@@ -14,6 +14,7 @@ const harness = vi.hoisted(() => ({
     role: string;
   } | null,
   profileError: null as unknown,
+  rpcData: null as unknown,
   rpcError: null as unknown,
   rpcCalls: [] as Array<{ p_target_id: string; p_role: string; p_reason: string }>,
   moderationRpcCalls: [] as Array<{ name: string; args: Record<string, unknown> }>,
@@ -47,12 +48,16 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (name: string, args: Record<string, unknown>) => {
       if (name === "set_user_role") harness.rpcCalls.push(args as { p_target_id: string; p_role: string; p_reason: string });
       else harness.moderationRpcCalls.push({ name, args });
-      return { data: null, error: harness.rpcError };
+      return { data: harness.rpcData, error: harness.rpcError };
     },
   })),
 }));
 
-import { approveOwnerAgent, moderateListing } from "./moderation";
+import {
+  approveOwnerAgent,
+  moderateListing,
+  permanentlyDeletePropertyAction,
+} from "./moderation";
 
 function form(target = TARGET_ID, reason = "Approved Nagpur property agent") {
   const data = new FormData();
@@ -175,9 +180,36 @@ describe("listing moderation action", () => {
   });
 
   it("fails closed before RPC execution without a recent AAL2 Admin session", async () => {
-    harness.authError = new AuthorizationError("MFA_REQUIRED");
-    await expect(moderateListing({ ok: false, message: "" }, moderationForm("approve"))).resolves.toMatchObject({ ok: false, code: "MFA_REQUIRED" });
-    expect(harness.moderationRpcCalls).toHaveLength(0);
+    for (const intent of ["approve", "archive", "restore"] as const) {
+      harness.authError = new AuthorizationError("MFA_REQUIRED");
+      await expect(moderateListing({ ok: false, message: "" }, moderationForm(intent))).resolves.toMatchObject({ ok: false, code: "MFA_REQUIRED" });
+      expect(harness.moderationRpcCalls).toHaveLength(0);
+    }
+  });
+
+  it("revalidates admin inventory, detail, public homepage, public detail, and owner dashboard on archive and restore", async () => {
+    for (const intent of ["archive", "restore"] as const) {
+      harness.revalidated.length = 0;
+      const result = await moderateListing({ ok: false, message: "" }, moderationForm(intent));
+      expect(result.ok).toBe(true);
+      expect(harness.revalidated).toEqual([
+        "/admin/listings",
+        `/admin/listings/${TARGET_ID}`,
+        "/",
+        "/properties/20000000-0000-4000-8000-000000000001",
+        "/dashboard/properties",
+      ]);
+    }
+  });
+
+  it("explains clearly when the restore RPC migration has not yet been applied", async () => {
+    harness.rpcError = { code: "PGRST202", message: "Could not find the function public.restore_listing" };
+    const result = await moderateListing({ ok: false, message: "" }, moderationForm("restore"));
+    expect(result).toEqual({
+      ok: false,
+      code: "RETRYABLE",
+      message: "Restoring archived properties requires applying the pending restore migration first.",
+    });
   });
 
   it("sanitizes stale and authorization failures", async () => {
@@ -185,5 +217,113 @@ describe("listing moderation action", () => {
     const stale = await moderateListing({ ok: false, message: "" }, moderationForm("approve"));
     expect(stale).toMatchObject({ ok: false, code: "CONFLICT" });
     expect(JSON.stringify(stale)).not.toContain("private");
+  });
+
+  describe("permanentlyDeletePropertyAction", () => {
+    beforeEach(() => {
+      harness.authError = null;
+      harness.rpcData = null;
+      harness.rpcError = null;
+      harness.moderationRpcCalls = [];
+      harness.revalidated = [];
+    });
+
+    function deleteForm(overrides: Record<string, string> = {}) {
+      const data = new FormData();
+      Object.entries({
+        propertyId: "20000000-0000-4000-8000-000000000001",
+        reason: "Fraudulent listing confirmed by admin review.",
+        confirmed: "true",
+        ...overrides,
+      }).forEach(([key, value]) => data.set(key, value));
+      return data;
+    }
+
+    it("rejects anonymous, ordinary user, owner-agent, and AAL1 admin callers before calling the RPC", async () => {
+      for (const code of ["AUTH_REQUIRED", "ROLE_REQUIRED", "MFA_REQUIRED"] as const) {
+        harness.authError = new AuthorizationError(code);
+        const result = await permanentlyDeletePropertyAction(
+          { ok: false, message: "" },
+          deleteForm(),
+        );
+        expect(result.ok).toBe(false);
+        expect(harness.moderationRpcCalls).toEqual([]);
+      }
+    });
+
+    it("validates propertyId, reason, and explicit confirmation server-side", async () => {
+      const result = await permanentlyDeletePropertyAction(
+        { ok: false, message: "" },
+        deleteForm({ confirmed: "false", reason: "no" }),
+      );
+      expect(result).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(result.fieldErrors?.confirmed).toBeDefined();
+      expect(result.fieldErrors?.reason).toBeDefined();
+      expect(harness.moderationRpcCalls).toEqual([]);
+    });
+
+    it("maps legal holds, missing migration, and conflict errors safely", async () => {
+      harness.rpcError = { code: "42501", message: "SAT12_LEGAL_HOLD_ACTIVE" };
+      await expect(
+        permanentlyDeletePropertyAction({ ok: false, message: "" }, deleteForm()),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: "FORBIDDEN",
+        message: "This property has an active legal hold and cannot be permanently removed.",
+      });
+
+      harness.rpcError = { code: "PGRST202", message: "Could not find the function" };
+      await expect(
+        permanentlyDeletePropertyAction({ ok: false, message: "" }, deleteForm()),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: "RETRYABLE",
+        message: "Permanent property removal requires applying the pending removal migration first.",
+      });
+
+      harness.rpcError = { code: "P0001", message: "SAT12_PROPERTY_PERMANENTLY_DELETED" };
+      await expect(
+        permanentlyDeletePropertyAction({ ok: false, message: "" }, deleteForm()),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: "CONFLICT",
+        message: "This property has already been permanently removed.",
+      });
+    });
+
+    it("revalidates public, agent, and admin paths on hard_deleted and tombstoned outcomes", async () => {
+      harness.rpcData = { outcome: "hard_deleted" };
+      const hardDeleted = await permanentlyDeletePropertyAction(
+        { ok: false, message: "" },
+        deleteForm(),
+      );
+      expect(hardDeleted).toMatchObject({ ok: true, outcome: "hard_deleted" });
+      expect(harness.moderationRpcCalls).toEqual([
+        {
+          name: "permanently_delete_property",
+          args: {
+            p_property_id: "20000000-0000-4000-8000-000000000001",
+            p_reason: "Fraudulent listing confirmed by admin review.",
+          },
+        },
+      ]);
+      expect(harness.revalidated).toEqual(
+        expect.arrayContaining([
+          "/",
+          "/properties/20000000-0000-4000-8000-000000000001",
+          "/dashboard/properties",
+          "/admin/listings",
+        ]),
+      );
+
+      harness.revalidated = [];
+      harness.rpcData = { outcome: "tombstoned" };
+      const tombstoned = await permanentlyDeletePropertyAction(
+        { ok: false, message: "" },
+        deleteForm(),
+      );
+      expect(tombstoned).toMatchObject({ ok: true, outcome: "tombstoned" });
+      expect(harness.revalidated).toContain("/admin/listings");
+    });
   });
 });

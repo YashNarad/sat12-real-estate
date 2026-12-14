@@ -202,14 +202,159 @@ export async function moderateListing(
       if (result.error.code === "42501") return { ok: false, code: "FORBIDDEN", message: "This moderation action was not authorized." };
       if (result.error.code === "P0001" || result.error.code === "P0002") return { ok: false, code: "CONFLICT", message: "The listing state changed. Refresh before deciding again." };
       if (result.error.code === "23514") return { ok: false, code: "VALIDATION", message: "The moderation details do not meet the required rules." };
+      if (value.intent === "restore" && result.error.code === "PGRST202") {
+        return { ok: false, code: "RETRYABLE", message: "Restoring archived properties requires applying the pending restore migration first." };
+      }
       return { ok: false, code: "RETRYABLE", message: "The moderation action could not be completed." };
     }
     revalidatePath("/admin/listings");
     revalidatePath(`/admin/listings/${value.revisionId}`);
-    if (value.intent === "publish" || value.intent === "archive" || value.intent === "restore" || value.intent === "badge") revalidatePath("/");
+    if (value.intent === "publish" || value.intent === "archive" || value.intent === "restore" || value.intent === "badge") {
+      revalidatePath("/");
+      revalidatePath(`/properties/${value.propertyId}`);
+      revalidatePath("/dashboard/properties");
+    }
     return { ok: true, message: operation.message };
   } catch (error) {
     if (error instanceof AuthorizationError) return listingAuthorizationFailure(error);
     return { ok: false, code: "RETRYABLE", message: "The moderation action could not be completed." };
+  }
+}
+
+export type PermanentDeleteActionState = {
+  ok: boolean;
+  message: string;
+  outcome?: "hard_deleted" | "tombstoned";
+  code?: "AUTH_REQUIRED" | "MFA_REQUIRED" | "FORBIDDEN" | "VALIDATION" | "CONFLICT" | "RETRYABLE";
+  fieldErrors?: Partial<Record<"propertyId" | "reason" | "confirmed", string[]>>;
+};
+
+const permanentDeleteSchema = z.object({
+  propertyId: z.string().uuid("Select a valid property."),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Provide a deletion reason (at least 3 characters).")
+    .max(1000, "Keep the deletion reason under 1,000 characters."),
+  confirmed: z.literal("true", {
+    error: "Confirm permanent removal before proceeding.",
+  }),
+});
+
+export async function permanentlyDeletePropertyAction(
+  _state: PermanentDeleteActionState,
+  formData: FormData,
+): Promise<PermanentDeleteActionState> {
+  if (isOfflineLocalDev()) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Permanent property removal requires an isolated test environment and is disabled in offline mode.",
+    };
+  }
+
+  try {
+    const client = await createServerClient();
+    await requireAal2Admin({ client });
+
+    const parsed = permanentDeleteSchema.safeParse({
+      propertyId: formData.get("propertyId"),
+      reason: formData.get("reason") ?? "",
+      confirmed: formData.get("confirmed"),
+    });
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "VALIDATION",
+        message: "Check the permanent removal details.",
+        fieldErrors: parsed.error.flatten().fieldErrors,
+      };
+    }
+
+    const { propertyId, reason } = parsed.data;
+    const result = await client.rpc(
+      "permanently_delete_property" as never,
+      { p_property_id: propertyId, p_reason: reason } as never,
+    );
+
+    if (result.error) {
+      const msg = result.error.message ?? "";
+      if (msg.includes("SAT12_LEGAL_HOLD_ACTIVE")) {
+        return {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "This property has an active legal hold and cannot be permanently removed.",
+        };
+      }
+      if (msg.includes("SAT12_AAL2_ADMIN_REQUIRED") || result.error.code === "42501") {
+        return {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "AAL2 administrator access is required to permanently remove properties.",
+        };
+      }
+      if (msg.includes("SAT12_PROPERTY_PERMANENTLY_DELETED")) {
+        return {
+          ok: false,
+          code: "CONFLICT",
+          message: "This property has already been permanently removed.",
+        };
+      }
+      if (result.error.code === "P0001" || result.error.code === "P0002") {
+        return {
+          ok: false,
+          code: "CONFLICT",
+          message: "The property state changed or could not be found. Refresh before trying again.",
+        };
+      }
+      if (result.error.code === "22023" || result.error.code === "23514") {
+        return {
+          ok: false,
+          code: "VALIDATION",
+          message: "Provide a valid deletion reason.",
+        };
+      }
+      if (result.error.code === "PGRST202") {
+        return {
+          ok: false,
+          code: "RETRYABLE",
+          message: "Permanent property removal requires applying the pending removal migration first.",
+        };
+      }
+      return {
+        ok: false,
+        code: "RETRYABLE",
+        message: "Permanent property removal could not be completed.",
+      };
+    }
+
+    revalidatePath("/");
+    revalidatePath(`/properties/${propertyId}`);
+    revalidatePath("/dashboard/properties");
+    revalidatePath("/admin/listings");
+
+    const outcome =
+      (result.data as { outcome?: string } | null)?.outcome === "tombstoned"
+        ? "tombstoned"
+        : "hard_deleted";
+
+    return {
+      ok: true,
+      outcome,
+      message:
+        outcome === "tombstoned"
+          ? "Property permanently removed from public inventory. Retained enquiry and audit records remain restricted."
+          : "Property permanently deleted from inventory. Associated images are queued for 30-day retention cleanup.",
+    };
+  } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return listingAuthorizationFailure(error);
+    }
+    return {
+      ok: false,
+      code: "RETRYABLE",
+      message: "Permanent property removal could not be completed.",
+    };
   }
 }

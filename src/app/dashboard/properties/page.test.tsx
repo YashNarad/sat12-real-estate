@@ -10,9 +10,21 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-// Capture every select string the mock receives so we can assert on the FK hint.
+const OWNER_ID = "owner-1";
+const OTHER_OWNER_ID = "owner-2";
+
+// Capture every select string and eq filter the mock receives so we assert explicit ownership filtering.
 const harness = vi.hoisted(() => ({
   lastSelect: "" as string,
+  ownerFilter: null as { column: string; value: string } | null,
+  requireRole: vi.fn(async () => ({
+    id: "owner-1",
+    email: "agent1@sat12.test",
+    fullName: "Agent One",
+    role: "owner_agent" as const,
+    aal: "aal1" as const,
+    mfaVerifiedAt: null,
+  })),
   resolvedWith: { data: null as unknown, error: null as unknown },
 }));
 
@@ -22,6 +34,9 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
+vi.mock("@/features/auth/authorization", () => ({
+  requireRole: harness.requireRole,
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createServerClient: vi.fn(async () => ({
@@ -29,8 +44,22 @@ vi.mock("@/lib/supabase/server", () => ({
       select: (cols: string) => {
         harness.lastSelect = cols;
         return {
-          order: () =>
-            Promise.resolve(harness.resolvedWith),
+          eq: (column: string, value: string) => {
+            harness.ownerFilter = { column, value };
+            return {
+              order: async () => {
+                if (harness.resolvedWith.error || !Array.isArray(harness.resolvedWith.data)) {
+                  return harness.resolvedWith;
+                }
+                return {
+                  data: (harness.resolvedWith.data as Array<{ owner_id?: string }>).filter(
+                    (row) => row.owner_id === value,
+                  ),
+                  error: null,
+                };
+              },
+            };
+          },
         };
       },
     }),
@@ -42,8 +71,19 @@ vi.mock("@/app/actions/properties", () => ({
 }));
 
 vi.mock("@/components/dashboard/DeleteDraftButton", () => ({
-  DeleteDraftButton: ({ revisionId }: { revisionId: string }) => (
-    <button aria-label="Delete this draft revision" data-revision-id={revisionId} type="submit">
+  DeleteDraftButton: ({
+    revisionId,
+    confirmMessage,
+  }: {
+    revisionId: string;
+    confirmMessage?: string;
+  }) => (
+    <button
+      aria-label="Delete this draft revision"
+      data-confirm-message={confirmMessage}
+      data-revision-id={revisionId}
+      type="submit"
+    >
       Delete draft
     </button>
   ),
@@ -52,9 +92,15 @@ vi.mock("@/components/dashboard/DeleteDraftButton", () => ({
 import OwnerPropertiesPage from "./page";
 
 describe("OwnerPropertiesPage", () => {
-  it("uses the FK hint to disambiguate the property_revisions embed (PGRST201 regression)", async () => {
+  it("uses the FK hint to disambiguate the property_revisions embed and filters by authenticated owner_id", async () => {
+    harness.ownerFilter = null;
     harness.resolvedWith = { data: [], error: null };
     render(await OwnerPropertiesPage());
+    expect(harness.requireRole).toHaveBeenCalledWith(
+      ["owner_agent"],
+      expect.objectContaining({ client: expect.any(Object) }),
+    );
+    expect(harness.ownerFilter).toEqual({ column: "owner_id", value: OWNER_ID });
     expect(harness.lastSelect).toContain("property_revisions!property_revisions_property_id_fkey");
   });
 
@@ -75,6 +121,7 @@ describe("OwnerPropertiesPage", () => {
       data: [
         {
           id: "prop-1",
+          owner_id: OWNER_ID,
           slug: "nagpur-flat-1",
           archived_at: null,
           published_revision_id: "rev-pub-1",
@@ -103,11 +150,12 @@ describe("OwnerPropertiesPage", () => {
     expect(deleteBtn).toHaveAttribute("data-revision-id", "rev-2");
   });
 
-  it("does not render Delete draft button on first draft (when published_revision_id is null)", async () => {
+  it("renders Delete draft button with dashboard-removal confirmation on first draft (when published_revision_id is null)", async () => {
     harness.resolvedWith = {
       data: [
         {
           id: "prop-1",
+          owner_id: OWNER_ID,
           slug: "nagpur-flat-1",
           archived_at: null,
           published_revision_id: null,
@@ -128,7 +176,12 @@ describe("OwnerPropertiesPage", () => {
     render(await OwnerPropertiesPage());
     expect(screen.getByRole("heading", { name: "Unpublished First Draft" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit & photos" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+    const deleteBtn = screen.getByRole("button", { name: "Delete this draft revision" });
+    expect(deleteBtn).toHaveAttribute("data-revision-id", "rev-1");
+    expect(deleteBtn).toHaveAttribute(
+      "data-confirm-message",
+      "Are you sure you want to delete this draft? This draft will be removed from your dashboard.",
+    );
   });
 
   it("does not render Delete draft button when revision is published", async () => {
@@ -136,6 +189,7 @@ describe("OwnerPropertiesPage", () => {
       data: [
         {
           id: "prop-1",
+          owner_id: OWNER_ID,
           slug: "nagpur-flat-1",
           archived_at: null,
           published_revision_id: "rev-1",
@@ -157,5 +211,71 @@ describe("OwnerPropertiesPage", () => {
     expect(screen.getByRole("heading", { name: "Published Listing" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit & photos" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+  });
+
+  it("shows only the authenticated agent's properties and excludes another agent's published listings and drafts", async () => {
+    harness.resolvedWith = {
+      data: [
+        {
+          id: "prop-own",
+          owner_id: OWNER_ID,
+          slug: "agent-1-home",
+          archived_at: null,
+          published_revision_id: "rev-own-1",
+          property_revisions: [
+            {
+              id: "rev-own-1",
+              title: "Agent 1 Published Villa",
+              status: "published",
+              revision_number: 1,
+              rejection_reason: null,
+              updated_at: "2026-10-20T12:00:00Z",
+            },
+          ],
+        },
+        {
+          id: "prop-other-pub",
+          owner_id: OTHER_OWNER_ID,
+          slug: "agent-2-published",
+          archived_at: null,
+          published_revision_id: "rev-other-pub",
+          property_revisions: [
+            {
+              id: "rev-other-pub",
+              title: "Agent 2 Published Plot",
+              status: "published",
+              revision_number: 1,
+              rejection_reason: null,
+              updated_at: "2026-10-20T12:00:00Z",
+            },
+          ],
+        },
+        {
+          id: "prop-other-draft",
+          owner_id: OTHER_OWNER_ID,
+          slug: "agent-2-draft",
+          archived_at: null,
+          published_revision_id: null,
+          property_revisions: [
+            {
+              id: "rev-other-draft",
+              title: "Agent 2 Secret Draft",
+              status: "draft",
+              revision_number: 1,
+              rejection_reason: null,
+              updated_at: "2026-10-20T12:00:00Z",
+            },
+          ],
+        },
+      ],
+      error: null,
+    };
+
+    render(await OwnerPropertiesPage());
+
+    expect(harness.ownerFilter).toEqual({ column: "owner_id", value: OWNER_ID });
+    expect(screen.getByRole("heading", { name: "Agent 1 Published Villa" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Agent 2 Published Plot" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Agent 2 Secret Draft" })).not.toBeInTheDocument();
   });
 });

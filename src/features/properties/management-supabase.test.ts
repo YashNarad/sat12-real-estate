@@ -5,6 +5,8 @@ const REVISION_ID = "33000000-0000-4000-8000-000000000001";
 const harness = vi.hoisted(() => ({
   selected: "",
   filteredId: "",
+  deletedId: "",
+  deleteResult: { data: { id: "33000000-0000-4000-8000-000000000001" } as unknown, error: null as unknown },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -33,6 +35,16 @@ vi.mock("@/lib/supabase/server", () => ({
           },
         };
       },
+      delete: () => ({
+        eq: (_column: string, id: string) => {
+          harness.deletedId = id;
+          return {
+            select: () => ({
+              maybeSingle: async () => harness.deleteResult,
+            }),
+          };
+        },
+      }),
     })),
   })),
 }));
@@ -50,5 +62,18 @@ describe("property management Supabase adapter", () => {
     expect(harness.selected).toContain(
       "properties!property_revisions_property_id_fkey!inner(owner_id, published_revision_id)",
     );
+  });
+
+  it("deletes a revision only when a row is actually removed", async () => {
+    const client = await createManagementClient();
+
+    harness.deleteResult = { data: { id: REVISION_ID }, error: null };
+    const deleted = await client.deleteRevision(REVISION_ID);
+    expect(harness.deletedId).toBe(REVISION_ID);
+    expect(deleted.error).toBeNull();
+
+    harness.deleteResult = { data: null, error: null };
+    const notDeleted = await client.deleteRevision(REVISION_ID);
+    expect(notDeleted.error).toEqual({ code: "NOT_FOUND", message: "SAT12_REVISION_NOT_DELETED" });
   });
 });

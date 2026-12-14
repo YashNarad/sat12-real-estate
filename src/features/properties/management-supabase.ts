@@ -22,7 +22,13 @@ export async function createManagementClient() {
       if (!result.error && !result.data) return { data: null, error: { code: "23505", message: "SAT12_STALE_REVISION_STATE" } };
       return result as unknown as { data: unknown; error: { code?: string; message?: string } | null };
     },
-    deleteRevision: async (id: string) => supabase.from("property_revisions").delete().eq("id", id),
+    deleteRevision: async (id: string) => {
+      const result = await supabase.from("property_revisions").delete().eq("id", id).select("id").maybeSingle();
+      if (!result.error && !result.data) {
+        return { error: { code: "NOT_FOUND", message: "SAT12_REVISION_NOT_DELETED" } };
+      }
+      return { error: result.error };
+    },
     insertImage: async (fields: Record<string, unknown>) => {
       const result = await supabase.from("property_images").insert(fields as never).select("id").single();
       return result as unknown as { data: unknown; error: { code?: string } | null };

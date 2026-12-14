@@ -6,7 +6,7 @@ type Result<T = unknown> = { data: T | null; error: null | { code?: string; mess
 interface ManagementClient {
   rpc(name: string, args: Record<string, unknown>): Promise<Result>;
   getRevision(id: string): Promise<Result<{
-    id?: string; property_id?: string; status?: string; updated_at?: string;
+    id?: string; property_id?: string; status?: string; discarded_at?: string | null; updated_at?: string;
     properties?: { owner_id?: string; published_revision_id?: string | null };
   }>>;
   updateRevision(id: string, fields: Record<string, unknown>, expectedUpdatedAt?: string): Promise<Result>;
@@ -20,6 +20,12 @@ function failure(error: unknown): ActionState {
   const message = typeof error === "object" && error && "message" in error ? String(error.message) : "";
   if (code === "42501") return { ok: false, code: "FORBIDDEN", message: "You do not have permission to make that change." };
   if (code === "NOT_FOUND") return { ok: false, code: "NOT_FOUND", message: "The listing could not be found." };
+  if (code === "23503") {
+    if (message.includes("listing_approvals") || message.includes("listing_badge_audit_log")) {
+      return { ok: false, code: "CONFLICT", message: "This draft has review or audit history and cannot be deleted." };
+    }
+    return { ok: false, code: "CONFLICT", message: "This listing revision is referenced by existing records and cannot be deleted." };
+  }
   if (code === "23514" || message.includes("SAT12_LISTING_INCOMPLETE")) return { ok: false, code: "VALIDATION", message: "Add a description of at least 10 characters and at least one image before submitting." };
   if (code === "23505" || code === "SAT12_STALE_REVISION_STATE" || message.includes("SAT12_STALE_REVISION_STATE")) return { ok: false, code: "CONFLICT", message: "This listing changed. Refresh and try again." };
   return { ok: false, code: "RETRYABLE", message: "We could not save the listing. Please try again." };
@@ -43,6 +49,7 @@ export function createPropertyManagementService(client: ManagementClient, princi
     if (result.error || !result.data) return { error: { code: "NOT_FOUND" } } as const;
     const row = result.data;
     if (row.properties?.owner_id !== principal.id) return { error: { code: "42501" } } as const;
+    if (row.discarded_at) return { error: { code: "SAT12_STALE_REVISION_STATE" } } as const;
     if (typeof row.status !== "string" || !(["draft", "rejected"] as string[]).includes(row.status)) return { error: { code: "SAT12_STALE_REVISION_STATE" } } as const;
     if (updatedAt && row.updated_at !== updatedAt) return { error: { code: "23505" } } as const;
     return { row } as const;
@@ -70,6 +77,36 @@ export function createPropertyManagementService(client: ManagementClient, princi
     async deleteDraft(revisionId: string): Promise<ActionState> {
       const access = await editable(revisionId);
       if ("error" in access) return failure(access.error);
+      if (access.row.properties?.published_revision_id === revisionId) {
+        return { ok: false, code: "CONFLICT", message: "The currently published listing revision cannot be deleted." };
+      }
+
+      const rpcResult = await client.rpc("discard_draft_revision", { p_revision_id: revisionId });
+      if (!rpcResult.error) {
+        const outcome =
+          typeof rpcResult.data === "object" &&
+          rpcResult.data !== null &&
+          "outcome" in rpcResult.data
+            ? String((rpcResult.data as { outcome?: unknown }).outcome)
+            : "deleted";
+        return {
+          ok: true,
+          message:
+            outcome === "discarded"
+              ? "Draft discarded. Review history was preserved."
+              : "Draft deleted.",
+          data: rpcResult.data,
+        };
+      }
+
+      if (rpcResult.error.code !== "PGRST202") {
+        if (rpcResult.error.message?.includes("SAT12_LEGAL_HOLD_ACTIVE")) {
+          return { ok: false, code: "FORBIDDEN", message: "This draft is under a legal hold and cannot be deleted." };
+        }
+        return failure(rpcResult.error);
+      }
+
+      // Legacy fallback when the Stage 1E discard RPC migration has not yet been applied.
       if (!access.row.properties?.published_revision_id) {
         return { ok: false, code: "CONFLICT", message: "This first draft cannot be deleted safely yet." };
       }
