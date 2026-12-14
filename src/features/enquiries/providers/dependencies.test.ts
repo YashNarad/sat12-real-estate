@@ -28,10 +28,12 @@ vi.mock("@upstash/redis", () => ({
 
 import {
   ENQUIRY_RATE_LIMIT_POLICY,
+  enforceEnquiryAbuseProtection,
   type EnquiryAbuseDependencies,
 } from "../abuse-protection";
 import {
   createEnquiryAbuseDependencies,
+  createStructuredEnquiryAbuseMetrics,
   unconfiguredDependencies,
 } from "./dependencies";
 
@@ -133,5 +135,125 @@ describe("enquiry abuse dependency factory", () => {
         { injected },
       ),
     ).toThrow("SAT12_ENQUIRY_INJECTED_DEPENDENCIES_FORBIDDEN_IN_PRODUCTION");
+  });
+
+  it("emits structured sat12.enquiry_abuse logs for allowed, limited, unavailable, and invalid_identity without PII or secrets", async () => {
+    const logged: string[] = [];
+    const infoSpy = vi.spyOn(console, "info").mockImplementation((line: unknown) => {
+      logged.push(String(line));
+    });
+
+    try {
+      const dependencies = createEnquiryAbuseDependencies(completeEnvironment);
+      const validHeaders = new Headers({
+        "x-vercel-forwarded-for": "8.8.8.8",
+        "x-buyer-email": "buyer@example.com",
+      });
+
+      // 1. allowed
+      await expect(enforceEnquiryAbuseProtection(validHeaders, dependencies)).resolves.toEqual({
+        allowed: true,
+      });
+
+      // 2. limited
+      upstash.eval.mockResolvedValueOnce([0, 5, 5]);
+      await expect(enforceEnquiryAbuseProtection(validHeaders, dependencies)).resolves.toEqual({
+        allowed: false,
+        code: "RATE_LIMITED",
+      });
+
+      // 3. unavailable (Upstash failure)
+      upstash.eval.mockRejectedValueOnce(new Error("Redis timeout"));
+      await expect(enforceEnquiryAbuseProtection(validHeaders, dependencies)).resolves.toEqual({
+        allowed: false,
+        code: "BACKEND_UNAVAILABLE",
+      });
+
+      // 4. invalid_identity (missing trusted IP header)
+      await expect(
+        enforceEnquiryAbuseProtection(new Headers(), dependencies),
+      ).resolves.toEqual({
+        allowed: false,
+        code: "BACKEND_UNAVAILABLE",
+      });
+
+      expect(logged).toHaveLength(4);
+      const parsed = logged.map((line) => JSON.parse(line));
+      expect(parsed).toEqual([
+        {
+          event: "sat12.enquiry_abuse",
+          version: 1,
+          route: "public-property-enquiry",
+          policyVersion: "stage5c-v1",
+          outcome: "allowed",
+          reason: "allowed",
+        },
+        {
+          event: "sat12.enquiry_abuse",
+          version: 1,
+          route: "public-property-enquiry",
+          policyVersion: "stage5c-v1",
+          outcome: "limited",
+          reason: "limit_exhausted",
+        },
+        {
+          event: "sat12.enquiry_abuse",
+          version: 1,
+          route: "public-property-enquiry",
+          policyVersion: "stage5c-v1",
+          outcome: "unavailable",
+          reason: "limiter_unavailable",
+        },
+        {
+          event: "sat12.enquiry_abuse",
+          version: 1,
+          route: "public-property-enquiry",
+          policyVersion: "stage5c-v1",
+          outcome: "invalid_identity",
+          reason: "identity_invalid",
+        },
+      ]);
+
+      const joined = logged.join("\n");
+      expect(joined).not.toContain("8.8.8.8");
+      expect(joined).not.toContain("buyer@example.com");
+      expect(joined).not.toContain(completeEnvironment.SAT12_RATE_LIMIT_HMAC_KEY);
+      expect(joined).not.toContain(completeEnvironment.UPSTASH_REDIS_REST_TOKEN);
+      expect(joined).not.toContain("x-vercel-forwarded-for");
+    } finally {
+      infoSpy.mockRestore();
+    }
+  });
+
+  it("strips unexpected fields and never breaks enquiry handling if logging throws", async () => {
+    const metrics = createStructuredEnquiryAbuseMetrics(() => {
+      throw new Error("log sink down");
+    });
+
+    const dependencies: EnquiryAbuseDependencies = {
+      ...mockDependencies(),
+      metrics,
+    };
+
+    await expect(
+      enforceEnquiryAbuseProtection(new Headers(), dependencies),
+    ).resolves.toEqual({ allowed: true });
+
+    const captured: string[] = [];
+    const safeMetrics = createStructuredEnquiryAbuseMetrics((line) => captured.push(line));
+    safeMetrics.record({
+      event: "sat12.enquiry_abuse",
+      version: 1,
+      route: "public-property-enquiry",
+      policyVersion: "stage5c-v1",
+      outcome: "allowed",
+      reason: "allowed",
+      rawIp: "198.51.100.99",
+      secret: "top-secret",
+    } as never);
+
+    expect(captured).toHaveLength(1);
+    expect(captured[0]).not.toContain("198.51.100.99");
+    expect(captured[0]).not.toContain("top-secret");
   });
 });

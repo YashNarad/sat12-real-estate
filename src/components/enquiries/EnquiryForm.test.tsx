@@ -18,14 +18,26 @@ describe("EnquiryForm", () => {
     expect(screen.getByLabelText("Email")).toHaveAttribute("type", "email");
     expect(screen.getByLabelText("Phone number (optional)")).toBeInTheDocument();
     expect(screen.getByLabelText("Message")).toBeRequired();
+    expect(screen.getByRole("checkbox")).toBeRequired();
+    expect(screen.getByText(/provisional notice provisional-v1/i)).toBeInTheDocument();
     expect(document.querySelector('input[name="recipientId"]')).toBeNull();
   });
 
   it("shows accessible field errors and disables repeat submission after success", () => {
-    harness.state = { ok: false, code: "VALIDATION", message: "Check the highlighted fields.", fieldErrors: { email: ["Enter a valid email address."] } };
+    harness.state = {
+      ok: false,
+      code: "VALIDATION",
+      message: "Check the highlighted fields.",
+      fieldErrors: {
+        email: ["Enter a valid email address."],
+        consentAccepted: ["Accept the provisional contact consent to send your enquiry."],
+      },
+    };
     render(<EnquiryForm propertyId="11111111-1111-4111-8111-111111111111" propertyTitle="Nagpur home" submissionEnabled />);
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Email")).toHaveAccessibleDescription("Enter a valid email address.");
+    expect(screen.getByRole("checkbox")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("checkbox")).toHaveAccessibleDescription("Accept the provisional contact consent to send your enquiry.");
   });
 
   it("disables repeat submission after success", () => {

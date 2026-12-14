@@ -2,6 +2,7 @@
 
 import { cloneElement, useActionState } from "react";
 import { createEnquiryAction } from "@/app/actions/enquiries";
+import { ENQUIRY_CONSENT_POLICY_VERSION } from "@/features/enquiries/schema";
 import type { EnquiryResult } from "@/features/enquiries/service";
 
 const initialState: EnquiryResult = { ok: false, code: "VALIDATION", message: "" };
@@ -22,9 +23,31 @@ export function EnquiryForm({ propertyId, propertyTitle, submissionEnabled }: { 
         <Field error={field("email")} label="Email" name="email"><input autoComplete="email" className={inputClass} disabled={disabled} id={`email-${propertyId}`} maxLength={320} name="email" required type="email" /></Field>
         <Field error={field("phone")} label="Phone number (optional)" name="phone"><input autoComplete="tel" className={inputClass} disabled={disabled} id={`phone-${propertyId}`} maxLength={20} name="phone" type="tel" /></Field>
         <Field error={field("message")} label="Message" name="message"><textarea className={`${inputClass} min-h-28 resize-y py-3`} disabled={disabled} id={`message-${propertyId}`} maxLength={2000} name="message" required /></Field>
+        <div>
+          <label className="flex items-start gap-2.5 text-xs leading-5 text-zinc-200" htmlFor={`consent-${propertyId}`}>
+            <input
+              aria-describedby={field("consentAccepted") ? "consentAccepted-error" : undefined}
+              aria-invalid={Boolean(field("consentAccepted"))}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-500 bg-zinc-900 text-white"
+              disabled={disabled}
+              id={`consent-${propertyId}`}
+              name="consent"
+              required
+              type="checkbox"
+              value="on"
+            />
+            <span>
+              I agree that SAT12 may store and share these contact details with the assigned Owner/Agent so they can respond to this enquiry (provisional notice {ENQUIRY_CONSENT_POLICY_VERSION}, pending final legal approval).
+            </span>
+          </label>
+          {field("consentAccepted") ? (
+            <p className="mt-1 text-xs text-red-200" id="consentAccepted-error">
+              {field("consentAccepted")}
+            </p>
+          ) : null}
+        </div>
         {state.message && <p aria-live="polite" className={`rounded-lg p-3 text-sm ${state.ok ? "bg-emerald-400/15 text-emerald-100" : "bg-red-400/15 text-red-100"}`} role={state.ok ? "status" : "alert"}>{state.message}</p>}
         <button className="min-h-12 rounded-lg bg-white px-5 text-sm font-bold text-[var(--sat-charcoal)] disabled:cursor-not-allowed disabled:opacity-60" disabled={disabled} type="submit">{state.ok ? "Enquiry sent" : !submissionEnabled ? "Enquiries unavailable" : pending ? "Sending securely…" : "Send enquiry"}</button>
-        <p className="text-xs leading-5 text-zinc-400">By sending this enquiry, you agree that SAT12 may share these details with the assigned Owner/Agent so they can respond. Retention terms require approval before production launch.</p>
       </form>
     </section>
   );

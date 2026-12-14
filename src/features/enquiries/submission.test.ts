@@ -17,6 +17,7 @@ function form(overrides: Record<string, string> = {}) {
     phone: "",
     message: "Please arrange a viewing this weekend.",
     website: "",
+    consent: "on",
     ...overrides,
   }).forEach(([key, value]) => data.set(key, value));
   return data;
@@ -56,6 +57,24 @@ describe("public enquiry submission boundary", () => {
       outcome: "disabled",
       reason: "application_disabled",
     }));
+  });
+
+  it("rejects missing consent on the server before calling persistence", async () => {
+    const deps = harness();
+    const withoutConsent = form();
+    withoutConsent.delete("consent");
+
+    const result = await submitPublicEnquiry({
+      enabled: true,
+      headers: new Headers(),
+      formData: withoutConsent,
+      dependencies: deps,
+      submit: deps.submit,
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect(result.fieldErrors?.consentAccepted).toBeDefined();
+    expect(deps.submit).not.toHaveBeenCalled();
   });
 
   it("consumes an attempt before rejecting invalid or honeypot input", async () => {

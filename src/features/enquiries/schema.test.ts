@@ -1,16 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { adminEnquiryStatusSchema, enquiryInputSchema, enquiryStatusSchema } from "./schema";
+import {
+  ENQUIRY_CONSENT_POLICY_VERSION,
+  adminEnquiryStatusSchema,
+  enquiryInputSchema,
+  enquiryStatusSchema,
+} from "./schema";
 
 const valid = {
   propertyId: "11111111-1111-4111-8111-111111111111",
   name: " Dev Buyer ", email: " DEV@example.com ", phone: "+91 98765 43210",
   message: "I would like to arrange a viewing this weekend.", website: "",
+  consentAccepted: true,
 };
 
 describe("enquiry validation", () => {
-  it("normalizes minimal buyer data", () => {
+  it("normalizes minimal buyer data and records provisional consent policy version", () => {
     expect(enquiryInputSchema.parse(valid)).toEqual({
-      ...valid, name: "Dev Buyer", email: "dev@example.com", phone: "+91 98765 43210",
+      ...valid,
+      name: "Dev Buyer",
+      email: "dev@example.com",
+      phone: "+91 98765 43210",
+      consentPolicyVersion: ENQUIRY_CONSENT_POLICY_VERSION,
     });
   });
 
@@ -22,6 +32,7 @@ describe("enquiry validation", () => {
     [{ message: "Too short" }, "message"],
     [{ message: "x".repeat(2001) }, "message"],
     [{ website: "bot.example" }, "website"],
+    [{ consentAccepted: false }, "consentAccepted"],
   ])("rejects unsafe input affecting %s", (change, field) => {
     const result = enquiryInputSchema.safeParse({ ...valid, ...change });
     expect(result.success).toBe(false);

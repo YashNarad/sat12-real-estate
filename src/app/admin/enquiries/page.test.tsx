@@ -18,6 +18,9 @@ const harness = vi.hoisted(() => ({
   } as AdminEnquiriesResult,
 }));
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("next/server", () => ({
   connection: vi.fn(async () => {
     harness.connectionCalled = true;
@@ -183,6 +186,28 @@ describe("AdminEnquiriesPage", () => {
       "/admin/enquiries?status=contacted&page=3",
     );
     expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+  });
+
+  it("displays the Spam badge and Unmark spam action under the Spam tab even before is_spam is selected", async () => {
+    harness.result = {
+      enquiries: [{ ...mockEnquiry, status: "new" }],
+      totalCount: 1,
+      currentPage: 1,
+      totalPages: 1,
+      pageSize: 20,
+      filterStatus: "spam",
+      searchQuery: "",
+      error: null,
+    };
+
+    render(
+      await AdminEnquiriesPage({
+        searchParams: Promise.resolve({ status: "spam" }),
+      }),
+    );
+
+    expect(screen.getAllByText("Spam").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: "Unmark spam" })).toBeInTheDocument();
   });
 });
 

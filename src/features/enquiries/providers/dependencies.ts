@@ -3,8 +3,10 @@ import "server-only";
 import { Redis } from "@upstash/redis";
 
 import {
-  noOpEnquiryAbuseMetrics,
+  ENQUIRY_RATE_LIMIT_POLICY,
   type EnquiryAbuseDependencies,
+  type EnquiryAbuseMetric,
+  type EnquiryAbuseMetrics,
   unconfiguredDistributedRateLimiter,
   unconfiguredRateLimitKeyDeriver,
   unconfiguredTrustedClientIpResolver,
@@ -13,11 +15,63 @@ import { createHmacRateLimitKeyDeriver } from "./hmac-rate-limit-key";
 import { createUpstashDistributedRateLimiter } from "./upstash-distributed-rate-limiter";
 import { createVercelTrustedClientIpResolver } from "./vercel-trusted-client-ip";
 
+const ALLOWED_OUTCOMES = new Set<EnquiryAbuseMetric["outcome"]>([
+  "allowed",
+  "limited",
+  "unavailable",
+  "invalid_identity",
+  "disabled",
+]);
+
+const ALLOWED_REASONS = new Set<EnquiryAbuseMetric["reason"]>([
+  "allowed",
+  "application_disabled",
+  "identity_unavailable",
+  "identity_invalid",
+  "key_unavailable",
+  "limiter_unavailable",
+  "limiter_ambiguous",
+  "limit_exhausted",
+]);
+
+export function createStructuredEnquiryAbuseMetrics(
+  sink: (line: string) => void = (line) => console.info(line),
+): EnquiryAbuseMetrics {
+  return {
+    record(metric) {
+      if (
+        metric.event !== "sat12.enquiry_abuse" ||
+        !ALLOWED_OUTCOMES.has(metric.outcome) ||
+        !ALLOWED_REASONS.has(metric.reason)
+      ) {
+        return;
+      }
+
+      try {
+        sink(
+          JSON.stringify({
+            event: "sat12.enquiry_abuse",
+            version: 1,
+            route: "public-property-enquiry",
+            policyVersion: ENQUIRY_RATE_LIMIT_POLICY.version,
+            outcome: metric.outcome,
+            reason: metric.reason,
+          }),
+        );
+      } catch {
+        // Logging failures must never disrupt enquiry handling.
+      }
+    },
+  };
+}
+
+export const structuredEnquiryAbuseMetrics = createStructuredEnquiryAbuseMetrics();
+
 export const unconfiguredDependencies: EnquiryAbuseDependencies = {
   resolver: unconfiguredTrustedClientIpResolver,
   keyDeriver: unconfiguredRateLimitKeyDeriver,
   limiter: unconfiguredDistributedRateLimiter,
-  metrics: noOpEnquiryAbuseMetrics,
+  metrics: structuredEnquiryAbuseMetrics,
 };
 
 type ProviderEnvironment = Readonly<Record<string, string | undefined>>;
@@ -86,6 +140,6 @@ export function createEnquiryAbuseDependencies(
       transport: redis,
       timeoutMs: 750,
     }),
-    metrics: noOpEnquiryAbuseMetrics,
+    metrics: structuredEnquiryAbuseMetrics,
   };
 }

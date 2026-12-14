@@ -7,6 +7,8 @@ const harness = vi.hoisted(() => ({
   keyDeriver: { derive: vi.fn(async () => ({ status: "derived" as const, key: "opaque-key" })) },
   limiter: { consume: vi.fn(async () => ({ status: "allowed" as const })) },
   metrics: { record: vi.fn(async () => undefined) },
+  revalidatePath: vi.fn(),
+  authError: null as Error | null,
   role: "owner_agent",
   aal: "aal1",
   mfaVerifiedAt: null as number | null,
@@ -17,12 +19,24 @@ vi.mock("next/headers", () => ({ headers: harness.headers }));
 vi.mock("@/features/auth/authorization", () => ({
   AuthorizationError: class AuthorizationError extends Error {},
   requireUser: vi.fn(async () => ({ role: harness.role, aal: harness.aal, mfaVerifiedAt: harness.mfaVerifiedAt })),
+  requireAal2Admin: vi.fn(async () => {
+    if (harness.authError) throw harness.authError;
+    if (harness.role !== "admin" || harness.aal !== "aal2" || harness.mfaVerifiedAt === null) {
+      throw new Error("MFA_REQUIRED");
+    }
+    return { id: "admin-1", role: "admin", aal: "aal2" };
+  }),
   hasRecentMfa: vi.fn((principal) => principal.aal === "aal2" && principal.mfaVerifiedAt !== null),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: harness.revalidatePath }));
 
 import type { EnquiryAbuseDependencies } from "@/features/enquiries/abuse-protection";
-import { createEnquiryAction, updateEnquiryStatusAction } from "./enquiries";
+import {
+  addEnquiryNoteAction,
+  createEnquiryAction,
+  setEnquirySpamAction,
+  updateEnquiryStatusAction,
+} from "./enquiries";
 
 function form(overrides: Record<string, string> = {}) {
   const data = new FormData();
@@ -33,6 +47,7 @@ function form(overrides: Record<string, string> = {}) {
     phone: "",
     message: "Please arrange a viewing this weekend.",
     website: "",
+    consent: "on",
     ...overrides,
   }).forEach(([key, value]) => data.set(key, value));
   return data;
@@ -50,6 +65,7 @@ function testDependencies(): EnquiryAbuseDependencies {
 describe("enquiry actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    harness.authError = null;
     harness.role = "owner_agent";
     harness.aal = "aal1";
     harness.mfaVerifiedAt = null;
@@ -160,5 +176,64 @@ describe("enquiry actions", () => {
       updateEnquiryStatusAction({ ok: false, code: "VALIDATION", message: "" }, data),
     ).resolves.toMatchObject({ ok: true });
     expect(harness.rpc).toHaveBeenCalledTimes(1);
+    expect(harness.revalidatePath).toHaveBeenCalledWith("/dashboard/enquiries");
+    expect(harness.revalidatePath).toHaveBeenCalledWith("/admin/enquiries");
+  });
+
+  it("restricts spam moderation to AAL2 administrators and revalidates both enquiry dashboards", async () => {
+    const data = new FormData();
+    data.set("enquiryId", "22222222-2222-4222-8222-222222222222");
+    data.set("isSpam", "true");
+
+    await expect(
+      setEnquirySpamAction({ ok: false, code: "VALIDATION", message: "" }, data),
+    ).resolves.toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(harness.rpc).not.toHaveBeenCalled();
+
+    harness.role = "admin";
+    harness.aal = "aal2";
+    harness.mfaVerifiedAt = Math.floor(Date.now() / 1000);
+    harness.rpc.mockResolvedValueOnce({ data: { id: "22222222-2222-4222-8222-222222222222" }, error: null });
+
+    await expect(
+      setEnquirySpamAction({ ok: false, code: "VALIDATION", message: "" }, data),
+    ).resolves.toMatchObject({ ok: true, message: "Enquiry marked as spam." });
+    expect(harness.rpc).toHaveBeenCalledWith("set_enquiry_spam", {
+      p_enquiry_id: "22222222-2222-4222-8222-222222222222",
+      p_is_spam: true,
+    });
+    expect(harness.revalidatePath).toHaveBeenCalledWith("/dashboard/enquiries");
+    expect(harness.revalidatePath).toHaveBeenCalledWith("/admin/enquiries");
+  });
+
+  it("restricts follow-up note creation to owner_agents or AAL2 admins and revalidates both pages", async () => {
+    const data = new FormData();
+    data.set("enquiryId", "22222222-2222-4222-8222-222222222222");
+    data.set("note", "Called buyer, site visit set for Friday.");
+
+    harness.role = "user";
+    await expect(
+      addEnquiryNoteAction({ ok: false, code: "VALIDATION", message: "" }, data),
+    ).resolves.toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(harness.rpc).not.toHaveBeenCalled();
+
+    harness.role = "admin";
+    harness.aal = "aal1";
+    await expect(
+      addEnquiryNoteAction({ ok: false, code: "VALIDATION", message: "" }, data),
+    ).resolves.toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(harness.rpc).not.toHaveBeenCalled();
+
+    harness.role = "owner_agent";
+    harness.rpc.mockResolvedValueOnce({ data: { id: "note-1" }, error: null });
+    await expect(
+      addEnquiryNoteAction({ ok: false, code: "VALIDATION", message: "" }, data),
+    ).resolves.toMatchObject({ ok: true, message: "Follow-up note saved." });
+    expect(harness.rpc).toHaveBeenCalledWith("add_enquiry_note", {
+      p_enquiry_id: "22222222-2222-4222-8222-222222222222",
+      p_note: "Called buyer, site visit set for Friday.",
+    });
+    expect(harness.revalidatePath).toHaveBeenCalledWith("/dashboard/enquiries");
+    expect(harness.revalidatePath).toHaveBeenCalledWith("/admin/enquiries");
   });
 });

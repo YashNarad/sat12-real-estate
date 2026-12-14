@@ -124,13 +124,22 @@ describe("getAdminEnquiries", () => {
     await expect(getAdminEnquiries({ client })).rejects.toThrow(AuthorizationError);
   });
 
-  it("applies status filter when valid status is passed", async () => {
+  it("applies spam filter using is_spam boolean without breaking enquiry_status enum", async () => {
     const { client, operations } = createMockSupabaseClient({});
 
     const result = await getAdminEnquiries({ client, status: "spam" });
 
-    expect(operations).toContainEqual({ method: "eq", args: ["status", "spam"] });
+    expect(operations).toContainEqual({ method: "eq", args: ["is_spam", true] });
     expect(result.filterStatus).toBe("spam");
+  });
+
+  it("applies status filter when valid workflow status is passed", async () => {
+    const { client, operations } = createMockSupabaseClient({});
+
+    const result = await getAdminEnquiries({ client, status: "contacted" });
+
+    expect(operations).toContainEqual({ method: "eq", args: ["status", "contacted"] });
+    expect(result.filterStatus).toBe("contacted");
   });
 
   it("ignores invalid status filters", async () => {

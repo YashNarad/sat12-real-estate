@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { AdminEnquirySpamControl } from "@/components/admin/AdminEnquirySpamControl";
 import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import {
   getAdminEnquiries,
@@ -213,7 +214,11 @@ export default async function AdminEnquiriesPage({
             aria-label="Buyer enquiries list"
             className="mt-8 grid gap-4"
           >
-            {enquiries.map((enquiry: AdminEnquiryRow) => (
+            {enquiries.map((enquiry: AdminEnquiryRow) => {
+              const treatedAsSpam = Boolean(
+                enquiry.is_spam || enquiry.status === "spam" || filterStatus === "spam",
+              );
+              return (
               <article
                 className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-sm"
                 key={enquiry.id}
@@ -255,10 +260,17 @@ export default async function AdminEnquiriesPage({
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <StatusBadge status={enquiry.status} />
+                  <div className="flex flex-col items-end gap-2 text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {treatedAsSpam ? (
+                        <StatusBadge status="spam" />
+                      ) : null}
+                      {enquiry.status !== "spam" ? (
+                        <StatusBadge status={enquiry.status} />
+                      ) : null}
+                    </div>
                     <time
-                      className="mt-2 block text-xs text-zinc-500"
+                      className="block text-xs text-zinc-500"
                       dateTime={enquiry.created_at}
                     >
                       {new Date(enquiry.created_at).toLocaleString("en-IN", {
@@ -269,6 +281,10 @@ export default async function AdminEnquiriesPage({
                         minute: "2-digit",
                       })}
                     </time>
+                    <AdminEnquirySpamControl
+                      enquiryId={enquiry.id}
+                      isSpam={treatedAsSpam}
+                    />
                   </div>
                 </div>
 
@@ -309,7 +325,8 @@ export default async function AdminEnquiriesPage({
                   ) : null}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </section>
         )}
 

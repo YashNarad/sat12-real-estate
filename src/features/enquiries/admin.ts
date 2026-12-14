@@ -37,6 +37,7 @@ export interface AdminEnquiryRow {
   phone: string | null;
   message: string;
   status: AdminEnquiryStatus;
+  is_spam?: boolean;
   created_at: string;
   closed_at: string | null;
   submission_revision: { id?: string; title: string; property_id?: string } | null;
@@ -111,7 +112,9 @@ export async function getAdminEnquiries(
     .from("enquiries")
     .select(ADMIN_ENQUIRY_SELECT, { count: "exact" });
 
-  if (filterStatus) {
+  if (filterStatus === "spam") {
+    queryBuilder = queryBuilder.eq("is_spam", true);
+  } else if (filterStatus) {
     queryBuilder = queryBuilder.eq("status", filterStatus);
   }
 
