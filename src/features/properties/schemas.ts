@@ -18,15 +18,12 @@ export const propertyDraftSchema = z.object({
   bedrooms: z.coerce.number().int().min(0).max(20), bathrooms: z.coerce.number().int().min(0).max(20),
   areaSqFt: z.coerce.number().int().positive("Area must be greater than zero.").max(1_000_000),
   constructionStatus: z.enum(["ready_to_move", "under_construction"]),
-  reraApproved: z.boolean(), reraNumber: z.string().trim().max(80),
   updatedAt: z.string().datetime({ offset: true }).optional(),
 }).superRefine((value, context) => {
   if (value.propertyType === "plot" && value.bedrooms !== 0)
     context.addIssue({ code: "custom", path: ["bedrooms"], message: "Plots cannot have bedrooms." });
   if (value.propertyType === "plot" && value.bathrooms !== 0)
     context.addIssue({ code: "custom", path: ["bathrooms"], message: "Plots cannot have bathrooms." });
-  if (value.reraApproved && !value.reraNumber)
-    context.addIssue({ code: "custom", path: ["reraNumber"], message: "Enter the RERA number." });
 });
 
 export const imageInputSchema = z.object({
@@ -46,7 +43,7 @@ export function propertyDraftFromFormData(formData: FormData) {
     priceInr: formData.get("priceInr"), locality: formData.get("locality"), city: "Nagpur", state: "Maharashtra",
     postalCode: formData.get("postalCode") ?? "", latitude: formData.get("latitude"), longitude: formData.get("longitude"),
     bedrooms: formData.get("bedrooms"), bathrooms: formData.get("bathrooms"), areaSqFt: formData.get("areaSqFt"),
-    constructionStatus: formData.get("constructionStatus"), reraApproved: formData.get("reraApproved") === "on",
-    reraNumber: formData.get("reraNumber") ?? "", updatedAt: formData.get("updatedAt") || undefined,
+    constructionStatus: formData.get("constructionStatus"),
+    updatedAt: formData.get("updatedAt") || undefined,
   });
 }

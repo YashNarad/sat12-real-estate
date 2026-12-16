@@ -38,8 +38,7 @@ function rpcPayload(input: PropertyDraftInput) {
     city: input.city, state: input.state, postal_code: input.postalCode,
     latitude: input.latitude, longitude: input.longitude, bedrooms: input.bedrooms,
     bathrooms: input.bathrooms, area_sq_ft: input.areaSqFt,
-    construction_status: input.constructionStatus, rera_approved: input.reraApproved,
-    rera_number: input.reraNumber || null,
+    construction_status: input.constructionStatus,
   };
 }
 

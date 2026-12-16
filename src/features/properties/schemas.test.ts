@@ -1,20 +1,39 @@
 import { describe, expect, it } from "vitest";
 
-import { imageInputSchema, propertyDraftSchema } from "./schemas";
+import { imageInputSchema, propertyDraftFromFormData, propertyDraftSchema } from "./schemas";
 
 const valid = {
   title: "  3 BHK Apartment  ", description: "  Bright family home in central Nagpur.  ",
   listingIntent: "buy", propertyType: "apartment", priceInr: 8_500_000,
   locality: "  Dharampeth  ", city: "Nagpur", state: "Maharashtra", postalCode: "440010",
   latitude: 21.1458, longitude: 79.0882, bedrooms: 3, bathrooms: 2,
-  areaSqFt: 1450, constructionStatus: "ready_to_move", reraApproved: true,
-  reraNumber: "P50500000001", updatedAt: "2026-10-21T10:00:00.000Z",
+  areaSqFt: 1450, constructionStatus: "ready_to_move",
+  updatedAt: "2026-10-21T10:00:00.000Z",
 };
 
 describe("property draft validation", () => {
   it("normalizes owner-editable fields", () => {
     const parsed = propertyDraftSchema.parse(valid);
     expect(parsed).toMatchObject({ title: "3 BHK Apartment", locality: "Dharampeth" });
+  });
+
+  it("parses FormData drafts without RERA fields", () => {
+    const formData = new FormData();
+    formData.set("title", "3 BHK Apartment");
+    formData.set("description", "Bright family home in central Nagpur.");
+    formData.set("listingIntent", "buy");
+    formData.set("propertyType", "apartment");
+    formData.set("priceInr", "8500000");
+    formData.set("locality", "Dharampeth");
+    formData.set("postalCode", "440010");
+    formData.set("latitude", "21.1458");
+    formData.set("longitude", "79.0882");
+    formData.set("bedrooms", "3");
+    formData.set("bathrooms", "2");
+    formData.set("areaSqFt", "1450");
+    formData.set("constructionStatus", "ready_to_move");
+
+    expect(propertyDraftFromFormData(formData).success).toBe(true);
   });
 
   it("accepts Supabase timestamps with an explicit UTC offset", () => {
@@ -25,7 +44,6 @@ describe("property draft validation", () => {
     [{ priceInr: 0 }, "priceInr"], [{ areaSqFt: -1 }, "areaSqFt"],
     [{ latitude: 19 }, "latitude"], [{ longitude: 82 }, "longitude"],
     [{ propertyType: "plot", bedrooms: 1 }, "bedrooms"],
-    [{ reraApproved: true, reraNumber: "" }, "reraNumber"],
   ])("rejects invalid listing input", (change, field) => {
     const result = propertyDraftSchema.safeParse({ ...valid, ...change });
     expect(result.success).toBe(false);
@@ -38,7 +56,6 @@ describe("property draft validation", () => {
     [{ priceInr: 0 }, "priceInr", "greater than zero"],
     [{ areaSqFt: 0 }, "areaSqFt", "greater than zero"],
     [{ postalCode: "123456" }, "postalCode", "Nagpur PIN"],
-    [{ reraApproved: true, reraNumber: "" }, "reraNumber", "RERA number"],
   ])("returns a useful message for %s", (change, field, message) => {
     const result = propertyDraftSchema.safeParse({ ...valid, ...change });
     expect(result.success).toBe(false);

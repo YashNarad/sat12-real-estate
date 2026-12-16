@@ -30,6 +30,8 @@ describe("PropertyEditor", () => {
     render(<PropertyEditor action={vi.fn(async () => ({ ok: true as const, message: "Created" }))} />);
     expect(screen.getByLabelText("Description")).toBeInTheDocument();
     expect(screen.getByLabelText("Listing title")).toBeInTheDocument();
+    expect(screen.queryByLabelText("RERA number")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("RERA approved")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create draft" })).toBeEnabled();
   });
 

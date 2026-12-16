@@ -24,10 +24,26 @@ function client(overrides: Record<string, unknown> = {}) {
 }
 
 describe("owner property management service", () => {
-  it("creates drafts through the lifecycle RPC with server-derived data", async () => {
+  it("creates drafts through the lifecycle RPC without RERA fields", async () => {
     const db = client();
     const service = createPropertyManagementService(db, principal);
-    const result = await service.createDraft(draft);
+    const result = await service.createDraft({
+      title: draft.title,
+      description: draft.description,
+      listingIntent: draft.listingIntent,
+      propertyType: draft.propertyType,
+      priceInr: draft.priceInr,
+      locality: draft.locality,
+      city: draft.city,
+      state: draft.state,
+      postalCode: draft.postalCode,
+      latitude: draft.latitude,
+      longitude: draft.longitude,
+      bedrooms: draft.bedrooms,
+      bathrooms: draft.bathrooms,
+      areaSqFt: draft.areaSqFt,
+      constructionStatus: draft.constructionStatus,
+    });
     expect(result.ok).toBe(true);
     expect(db.rpc).toHaveBeenCalledWith("create_draft_listing", expect.objectContaining({ p_listing: expect.objectContaining({ listing_intent: "buy" }) }));
   });

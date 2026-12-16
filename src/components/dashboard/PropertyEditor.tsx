@@ -38,10 +38,8 @@ export function PropertyEditor({ action, revision, formId }: { action: EditorAct
       <Field name="longitude" label="Longitude" type="number" step="any" value={revision?.longitude ?? 79.0882} error={error("longitude")} />
       <Field name="bedrooms" label="Bedrooms" type="number" value={revision?.bedrooms ?? 0} error={error("bedrooms")} />
       <Field name="bathrooms" label="Bathrooms" type="number" value={revision?.bathrooms ?? 0} error={error("bathrooms")} />
-      <label className="text-sm font-semibold">Construction status<select className="mt-2 h-12 w-full rounded-lg border border-[var(--sat-border)] px-3" defaultValue={revision?.construction_status ?? "ready_to_move"} name="constructionStatus"><option value="ready_to_move">Ready to move</option><option value="under_construction">Under construction</option></select></label>
-      <Field name="reraNumber" label="RERA number" value={revision?.rera_number ?? ""} error={error("reraNumber")} />
+      <label className="text-sm font-semibold sm:col-span-2">Construction status<select className="mt-2 h-12 w-full rounded-lg border border-[var(--sat-border)] px-3" defaultValue={revision?.construction_status ?? "ready_to_move"} name="constructionStatus"><option value="ready_to_move">Ready to move</option><option value="under_construction">Under construction</option></select></label>
     </div>
-    <label className="flex items-center gap-3 text-sm"><input defaultChecked={revision?.rera_approved} name="reraApproved" type="checkbox" /> RERA approved</label>
     <input name="city" type="hidden" value="Nagpur" /><input name="state" type="hidden" value="Maharashtra" />
     <SubmissionStatus message={state.message} ok={state.ok} />
     {createdRevisionId ? <Link className="w-fit rounded-lg border border-[var(--sat-red)] px-5 py-3 font-semibold text-[var(--sat-red)]" href={`/dashboard/properties/${createdRevisionId}`}>Edit draft and add photos</Link> : null}
