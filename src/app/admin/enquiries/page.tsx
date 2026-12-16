@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { AdminEnquiryRuntimeDiagnostic } from "@/components/admin/AdminEnquiryRuntimeDiagnostic";
 import { AdminEnquirySpamControl } from "@/components/admin/AdminEnquirySpamControl";
 import { OfflinePortalNotice } from "@/components/management/OfflinePortalNotice";
 import {
@@ -179,6 +180,10 @@ export default async function AdminEnquiriesPage({
             </p>
           ) : null}
         </div>
+
+        {process.env.SAT12_ENQUIRIES_ENABLED !== "true" ? (
+          <AdminEnquiryRuntimeDiagnostic />
+        ) : null}
 
         {error ? (
           <section

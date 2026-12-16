@@ -7,6 +7,10 @@ import {
   requireUser,
 } from "@/features/auth/authorization";
 import { executeCreateEnquiryAction } from "@/features/enquiries/action-core";
+import {
+  executeEnquiryRuntimeDiagnostic,
+  type EnquiryRuntimeDiagnosticResult,
+} from "@/features/enquiries/runtime-diagnostic";
 import { createEnquiryService, type EnquiryResult } from "@/features/enquiries/service";
 import { isOfflineLocalDev } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
@@ -107,4 +111,13 @@ export async function addEnquiryNoteAction(
   } catch {
     return { ok: false, code: "FORBIDDEN", message: "You cannot add notes to this enquiry." };
   }
+}
+
+export async function runEnquiryRuntimeDiagnosticAction(
+  _state: EnquiryRuntimeDiagnosticResult,
+  _formData: FormData,
+): Promise<EnquiryRuntimeDiagnosticResult> {
+  void _state;
+  void _formData;
+  return executeEnquiryRuntimeDiagnostic();
 }
