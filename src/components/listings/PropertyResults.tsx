@@ -13,11 +13,25 @@ interface PropertyResultsProps {
   selectedPropertyId: string | null;
   onSelect: (id: string) => void;
   onClearFilters: () => void;
+  distancesByPropertyId?: ReadonlyMap<string, number>;
+  allOutOfArea?: boolean;
+  onResetToNagpur?: () => void;
   intent?: "Buy" | "Rent";
   emptyReason?: "inventory" | "filters" | "map-bounds";
 }
 
-export function PropertyResults({ properties, isLoading, selectedPropertyId, onSelect, onClearFilters, intent = "Buy", emptyReason = "filters" }: PropertyResultsProps) {
+export function PropertyResults({
+  properties,
+  isLoading,
+  selectedPropertyId,
+  onSelect,
+  onClearFilters,
+  distancesByPropertyId,
+  allOutOfArea = false,
+  onResetToNagpur,
+  intent = "Buy",
+  emptyReason = "filters",
+}: PropertyResultsProps) {
   const [sort, setSort] = useState<PropertySort>("relevance");
   const [view, setView] = useState<PropertyView>("grid");
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set());
@@ -36,7 +50,25 @@ export function PropertyResults({ properties, isLoading, selectedPropertyId, onS
   return (
     <>
       <ListingsHeader count={properties.length} intent={intent} onSortChange={setSort} onViewChange={setView} sort={sort} view={view} />
-      <PropertyList favoriteIds={favoriteIds} onSelect={onSelect} onToggleFavorite={toggleFavorite} properties={sortedProperties} selectedPropertyId={selectedPropertyId} view={view} />
+      {allOutOfArea && (
+        <div
+          aria-live="polite"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          role="status"
+        >
+          <p className="font-medium">No listings within 50 km — showing all Nagpur properties.</p>
+          {onResetToNagpur && (
+            <button
+              className="rounded-lg border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100"
+              onClick={onResetToNagpur}
+              type="button"
+            >
+              Reset to Nagpur
+            </button>
+          )}
+        </div>
+      )}
+      <PropertyList distancesByPropertyId={distancesByPropertyId} favoriteIds={favoriteIds} onSelect={onSelect} onToggleFavorite={toggleFavorite} properties={sortedProperties} selectedPropertyId={selectedPropertyId} view={view} />
     </>
   );
 }

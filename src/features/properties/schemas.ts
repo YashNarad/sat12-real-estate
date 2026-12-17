@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeIndianMobile } from "./contact";
 
 const trimmed = (min: number, max: number, label = "Value") => z.string().trim()
   .min(min, `${label} must be at least ${min} characters.`)
@@ -18,6 +19,12 @@ export const propertyDraftSchema = z.object({
   bedrooms: z.coerce.number().int().min(0).max(20), bathrooms: z.coerce.number().int().min(0).max(20),
   areaSqFt: z.coerce.number().int().positive("Area must be greater than zero.").max(1_000_000),
   constructionStatus: z.enum(["ready_to_move", "under_construction"]),
+  contactName: trimmed(2, 100, "Contact name"),
+  contactPhone: z
+    .string()
+    .trim()
+    .transform((val) => normalizeIndianMobile(val) ?? "")
+    .refine((val) => val.length > 0, "Enter a valid 10-digit Indian mobile number starting with 6–9."),
   updatedAt: z.string().datetime({ offset: true }).optional(),
 }).superRefine((value, context) => {
   if (value.propertyType === "plot" && value.bedrooms !== 0)
@@ -44,6 +51,8 @@ export function propertyDraftFromFormData(formData: FormData) {
     postalCode: formData.get("postalCode") ?? "", latitude: formData.get("latitude"), longitude: formData.get("longitude"),
     bedrooms: formData.get("bedrooms"), bathrooms: formData.get("bathrooms"), areaSqFt: formData.get("areaSqFt"),
     constructionStatus: formData.get("constructionStatus"),
+    contactName: formData.get("contactName") ?? "",
+    contactPhone: formData.get("contactPhone") ?? "",
     updatedAt: formData.get("updatedAt") || undefined,
   });
 }

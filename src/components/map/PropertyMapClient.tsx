@@ -9,6 +9,7 @@ import { MapControls } from "./MapControls";
 import { MapEventBridge, type MapControlsApi } from "./MapEventBridge";
 import { MapPreviewCard } from "./MapPreviewCard";
 import { PropertyMarker } from "./PropertyMarker";
+import { UserLocationMarker } from "./UserLocationMarker";
 import { createClusterIcon } from "./mapIcons";
 
 const emptyControls: MapControlsApi = {
@@ -18,7 +19,22 @@ const emptyControls: MapControlsApi = {
   readBounds: () => ({ north: 21.25, south: 20.98, east: 79.2, west: 78.94 }),
 };
 
-export function PropertyMapClient({ properties, selectedPropertyId, searchAsMapMoves, visible, onSelect, onClearSelection, onSearchAsMapMovesChange, onBoundsChange, onViewProperty }: PropertyMapProps) {
+export function PropertyMapClient({
+  properties,
+  selectedPropertyId,
+  searchAsMapMoves,
+  visible,
+  userLocation = null,
+  isLocatingUser = false,
+  locateSequence = 0,
+  resetToNagpurSequence = 0,
+  onRequestUserLocation,
+  onSelect,
+  onClearSelection,
+  onSearchAsMapMovesChange,
+  onBoundsChange,
+  onViewProperty,
+}: PropertyMapProps) {
   const [controls, setControls] = useState<MapControlsApi>(emptyControls);
   const [tileFailed, setTileFailed] = useState(false);
   const selectedProperty = useMemo(
@@ -38,9 +54,10 @@ export function PropertyMapClient({ properties, selectedPropertyId, searchAsMapM
         <MarkerClusterGroup chunkedLoading iconCreateFunction={createClusterIcon} showCoverageOnHover={false}>
           {properties.map((property) => <PropertyMarker key={property.id} property={property} selected={property.id === selectedPropertyId} onSelect={onSelect} />)}
         </MarkerClusterGroup>
-        <MapEventBridge properties={properties} selectedProperty={selectedProperty} searchAsMapMoves={searchAsMapMoves} visible={visible} onBoundsChange={onBoundsChange} onMapReady={setControls} />
+        {userLocation && <UserLocationMarker position={userLocation} />}
+        <MapEventBridge locateSequence={locateSequence} onBoundsChange={onBoundsChange} onMapReady={setControls} properties={properties} resetToNagpurSequence={resetToNagpurSequence} searchAsMapMoves={searchAsMapMoves} selectedProperty={selectedProperty} userLocation={userLocation} visible={visible} />
       </MapContainer>
-      <MapControls searchAsMapMoves={searchAsMapMoves} onZoomIn={controls.zoomIn} onZoomOut={controls.zoomOut} onReset={controls.reset} onSearchAsMapMovesChange={handleSearchChange} />
+      <MapControls isLocatingUser={isLocatingUser} nearMeActive={userLocation !== null} onNearMe={onRequestUserLocation} onReset={controls.reset} onSearchAsMapMovesChange={handleSearchChange} onZoomIn={controls.zoomIn} onZoomOut={controls.zoomOut} searchAsMapMoves={searchAsMapMoves} />
       {tileFailed && <p className="absolute bottom-4 left-1/2 z-[450] -translate-x-1/2 rounded-lg border border-zinc-200 bg-white/95 px-3 py-2 text-center text-xs text-zinc-700 shadow" role="status">The background map could not load. Property markers and controls are still available.</p>}
       <MapPreviewCard property={selectedProperty} onClose={onClearSelection} onViewProperty={onViewProperty} />
     </section>

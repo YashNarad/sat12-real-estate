@@ -58,7 +58,14 @@ export function createPropertyManagementService(client: ManagementClient, princi
       const parsed = propertyDraftSchema.safeParse(input);
       if (!parsed.success) return { ok: false, code: "VALIDATION", message: "Check the highlighted fields.", fieldErrors: parsed.error.flatten().fieldErrors };
       const slug = `${parsed.data.locality.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${crypto.randomUUID().slice(0, 8)}`;
-      const result = await client.rpc("create_draft_listing", { p_listing: { ...rpcPayload(parsed.data), slug } });
+      const result = await client.rpc("create_draft_listing", {
+        p_listing: {
+          ...rpcPayload(parsed.data),
+          contact_name: parsed.data.contactName,
+          contact_phone: parsed.data.contactPhone,
+          slug,
+        },
+      });
       return result.error ? failure(result.error) : { ok: true, message: "Draft created.", data: result.data };
     },
     async createRevision(propertyId: string): Promise<ActionState> {
@@ -71,7 +78,14 @@ export function createPropertyManagementService(client: ManagementClient, princi
       const access = await editable(revisionId, parsed.data.updatedAt);
       if ("error" in access) return failure(access.error);
       const result = await client.updateRevision(revisionId, rpcPayload(parsed.data), parsed.data.updatedAt);
-      return result.error ? failure(result.error) : { ok: true, message: "Draft saved.", data: result.data };
+      if (result.error) return failure(result.error);
+      const contactResult = await client.rpc("upsert_revision_contact", {
+        p_revision_id: revisionId,
+        p_contact_name: parsed.data.contactName,
+        p_contact_phone: parsed.data.contactPhone,
+      });
+      if (contactResult.error) return failure(contactResult.error);
+      return { ok: true, message: "Draft saved.", data: result.data };
     },
     async deleteDraft(revisionId: string): Promise<ActionState> {
       const access = await editable(revisionId);

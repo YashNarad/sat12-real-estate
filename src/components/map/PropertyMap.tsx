@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { Coordinates } from "@/lib/geo/haversineDistance";
 import type { Property } from "@/types/property";
 import type { MapBounds } from "@/types/map";
 
@@ -9,6 +10,11 @@ export interface PropertyMapProps {
   selectedPropertyId: string | null;
   searchAsMapMoves: boolean;
   visible: boolean;
+  userLocation?: Coordinates | null;
+  isLocatingUser?: boolean;
+  locateSequence?: number;
+  resetToNagpurSequence?: number;
+  onRequestUserLocation?: () => void;
   onSelect: (id: string) => void;
   onClearSelection: () => void;
   onSearchAsMapMovesChange: (enabled: boolean) => void;

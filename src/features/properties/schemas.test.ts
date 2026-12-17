@@ -8,16 +8,23 @@ const valid = {
   locality: "  Dharampeth  ", city: "Nagpur", state: "Maharashtra", postalCode: "440010",
   latitude: 21.1458, longitude: 79.0882, bedrooms: 3, bathrooms: 2,
   areaSqFt: 1450, constructionStatus: "ready_to_move",
+  contactName: "  Asha Deshmukh  ",
+  contactPhone: "98765 43210",
   updatedAt: "2026-10-21T10:00:00.000Z",
 };
 
 describe("property draft validation", () => {
-  it("normalizes owner-editable fields", () => {
+  it("normalizes owner-editable fields and Indian mobile number", () => {
     const parsed = propertyDraftSchema.parse(valid);
-    expect(parsed).toMatchObject({ title: "3 BHK Apartment", locality: "Dharampeth" });
+    expect(parsed).toMatchObject({
+      title: "3 BHK Apartment",
+      locality: "Dharampeth",
+      contactName: "Asha Deshmukh",
+      contactPhone: "+919876543210",
+    });
   });
 
-  it("parses FormData drafts without RERA fields", () => {
+  it("parses FormData drafts without RERA fields and validates contact info", () => {
     const formData = new FormData();
     formData.set("title", "3 BHK Apartment");
     formData.set("description", "Bright family home in central Nagpur.");
@@ -32,8 +39,14 @@ describe("property draft validation", () => {
     formData.set("bathrooms", "2");
     formData.set("areaSqFt", "1450");
     formData.set("constructionStatus", "ready_to_move");
+    formData.set("contactName", "Asha Deshmukh");
+    formData.set("contactPhone", "91 9876543210");
 
-    expect(propertyDraftFromFormData(formData).success).toBe(true);
+    const parsed = propertyDraftFromFormData(formData);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.contactPhone).toBe("+919876543210");
+    }
   });
 
   it("accepts Supabase timestamps with an explicit UTC offset", () => {
@@ -44,6 +57,9 @@ describe("property draft validation", () => {
     [{ priceInr: 0 }, "priceInr"], [{ areaSqFt: -1 }, "areaSqFt"],
     [{ latitude: 19 }, "latitude"], [{ longitude: 82 }, "longitude"],
     [{ propertyType: "plot", bedrooms: 1 }, "bedrooms"],
+    [{ contactName: "A" }, "contactName"],
+    [{ contactPhone: "5876543210" }, "contactPhone"],
+    [{ contactPhone: "12345" }, "contactPhone"],
   ])("rejects invalid listing input", (change, field) => {
     const result = propertyDraftSchema.safeParse({ ...valid, ...change });
     expect(result.success).toBe(false);

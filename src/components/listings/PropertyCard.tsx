@@ -1,6 +1,7 @@
 import { Bath, BedDouble, Heart, MapPin, Maximize } from "lucide-react";
 import Link from "next/link";
 import { formatArea, formatINR } from "@/lib/formatters";
+import { formatDistanceKm } from "@/lib/geo/haversineDistance";
 import type { Property } from "@/types/property";
 import { PropertyImageGallery } from "./PropertyImageGallery";
 
@@ -8,13 +9,14 @@ interface PropertyCardProps {
   property: Property;
   selected: boolean;
   favorite: boolean;
+  distanceKm?: number | null;
   eagerImage?: boolean;
   view: "grid" | "list";
   onSelect: (id: string) => void;
   onToggleFavorite: (id: string) => void;
 }
 
-export function PropertyCard({ property, selected, favorite, eagerImage = false, view, onSelect, onToggleFavorite }: PropertyCardProps) {
+export function PropertyCard({ property, selected, favorite, distanceKm = null, eagerImage = false, view, onSelect, onToggleFavorite }: PropertyCardProps) {
   return (
     <article className={`relative overflow-hidden rounded-[10px] border bg-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sat-red)] ${selected ? "border-[var(--sat-red)] ring-2 ring-[var(--sat-red)] ring-offset-2" : "border-[var(--sat-border)] hover:border-zinc-300"} ${view === "list" ? "min-h-44 sm:grid sm:grid-cols-[240px_1fr]" : ""}`} data-property-id={property.id} data-selected={selected} data-testid="property-card" id={`property-card-${property.id}`} tabIndex={-1}>
         <span className={`relative block overflow-hidden ${view === "list" ? "h-48 sm:h-full" : "aspect-[1.72/1]"}`}>
@@ -25,7 +27,14 @@ export function PropertyCard({ property, selected, favorite, eagerImage = false,
         <span className="block p-4">
           <span className="block text-[15px] font-semibold text-zinc-900">{property.title}</span>
           <strong className="mt-1 block text-xl font-bold text-[var(--sat-red)]">{formatINR(property.price, property.listingIntent)}</strong>
-          <span className="mt-2 flex items-center gap-1.5 text-xs text-zinc-600"><MapPin size={14} />{property.locality}, {property.city}</span>
+          <span className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+            <span className="flex items-center gap-1.5"><MapPin size={14} />{property.locality}, {property.city}</span>
+            {typeof distanceKm === "number" && (
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                {formatDistanceKm(distanceKm)}
+              </span>
+            )}
+          </span>
           <span className="mt-4 flex items-center gap-5 border-b border-zinc-100 pb-4 text-xs text-zinc-600">
             {property.bedrooms > 0 && <span className="flex items-center gap-1.5"><BedDouble size={16} />{property.bedrooms}</span>}
             {property.bathrooms > 0 && <span className="flex items-center gap-1.5"><Bath size={16} />{property.bathrooms}</span>}

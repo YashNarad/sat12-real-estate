@@ -34,15 +34,22 @@ vi.mock("@/features/auth/authorization", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerClient: vi.fn(async () => ({
-    from: () => ({
+    rpc: vi.fn(async () => ({
+      data: [{ contact_name: "Revision Agent", contact_phone: "+919876543210" }],
+      error: null,
+    })),
+    from: (table: string) => ({
       select: (columns: string) => {
-        harness.selected = columns;
+        if (table !== "profiles") harness.selected = columns;
         const chain = {
           eq: (column: string, value: string) => {
-            harness.eqFilters.push({ column, value });
+            if (table !== "profiles") harness.eqFilters.push({ column, value });
             return chain;
           },
-          maybeSingle: async () => harness.result,
+          maybeSingle: async () =>
+            table === "profiles"
+              ? { data: { full_name: "Profile Agent", phone: "+919876500000" }, error: null }
+              : harness.result,
         };
         return chain;
       },

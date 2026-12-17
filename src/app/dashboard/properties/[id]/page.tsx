@@ -29,6 +29,31 @@ export default async function PropertyRevisionPage({ params }: { params: Promise
     | null;
   if (!revisionRow || revisionRow.properties?.owner_id !== principal.id) notFound();
   const revision = revisionRow;
+  let defaultContactName = "";
+  let defaultContactPhone = "";
+  let profileMissingContact = false;
+  try {
+    const [contactResult, profileResult] = await Promise.all([
+      client.rpc("get_owner_revision_contact" as never, {
+        p_revision_id: revision.id,
+      } as never),
+      client
+        .from("profiles")
+        .select("full_name, phone")
+        .eq("id", principal.id)
+        .maybeSingle(),
+    ]);
+    const first = Array.isArray(contactResult.data)
+      ? (contactResult.data[0] as { contact_name?: string | null; contact_phone?: string | null } | undefined)
+      : undefined;
+    const profileName = profileResult.data?.full_name?.trim() ?? "";
+    const profilePhone = profileResult.data?.phone?.trim() ?? "";
+    profileMissingContact = !profileName || !profilePhone;
+    defaultContactName = first?.contact_name?.trim() || profileName;
+    defaultContactPhone = first?.contact_phone?.trim() || profilePhone;
+  } catch {
+    // Fallback gracefully if the contact migration is not yet applied.
+  }
   const editable = revision.status === "draft" || revision.status === "rejected";
   const update = updateDraft.bind(null, revision.id);
   async function submit() { "use server"; return submitListing(revision.id); }
@@ -37,7 +62,8 @@ export default async function PropertyRevisionPage({ params }: { params: Promise
   return <main className="mx-auto max-w-5xl px-5 py-10"><Link className="text-sm font-semibold text-[var(--sat-red)]" href="/dashboard/properties">← My properties</Link><div className="mt-5 grid gap-6">
     <section className="rounded-2xl border border-[var(--sat-border)] bg-white p-6 sm:p-8"><div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-bold">{revision.title}</h1><p className="mt-1 text-sm text-zinc-500">Revision {revision.revision_number} · <span className="capitalize">{revision.status}</span></p></div>{editable ? <LifecycleAction action={submit} label="Submit for review" pendingLabel="Submitting…" trackedFormId={editorFormId} /> : null}</div>
       {revision.rejection_reason ? <p className="mb-6 rounded-lg bg-red-50 p-4 text-sm text-red-800">Reviewer note: {revision.rejection_reason}</p> : null}
-      {editable ? <PropertyEditor action={update} formId={editorFormId} revision={revision} /> : <p className="rounded-lg bg-zinc-50 p-4 text-sm text-zinc-600">This revision is locked while it is {revision.status}. Published edits must start as a new private revision.</p>}
+      {editable && profileMissingContact && (!defaultContactName || !defaultContactPhone) ? <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status"><p className="font-medium">Complete your saved profile contact details to prefill listings automatically.</p><Link className="mt-1 inline-block text-xs font-semibold text-[var(--sat-red)] underline" href="/account">Update Contact Name and Phone in Account settings →</Link></div> : null}
+      {editable ? <PropertyEditor action={update} defaultContactName={defaultContactName} defaultContactPhone={defaultContactPhone} formId={editorFormId} revision={revision} /> : <p className="rounded-lg bg-zinc-50 p-4 text-sm text-zinc-600">This revision is locked while it is {revision.status}. Published edits must start as a new private revision.</p>}
       {revision.status === "published" ? <div className="mt-5"><LifecycleAction action={clone} label="Create private revision" pendingLabel="Creating…" /></div> : null}
     </section>
     <section className="rounded-2xl border border-[var(--sat-border)] bg-white p-6 sm:p-8"><h2 className="text-xl font-bold">Property images</h2>

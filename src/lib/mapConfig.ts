@@ -16,5 +16,7 @@ export const NAGPUR_DEFAULT_MAP_BOUNDS: MapBounds = {
 };
 export const MAP_MIN_ZOOM = 10;
 export const MAP_MAX_ZOOM = 18;
+export const MAP_DEFAULT_ZOOM = 11;
+export const MAP_NEARBY_ZOOM = 13;
 export const MAP_FOCUS_ZOOM = 15;
 export const MAP_FIT_PADDING: readonly [number, number] = [28, 28];

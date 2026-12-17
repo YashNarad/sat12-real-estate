@@ -153,4 +153,33 @@ export async function getPublishedProperty(
   return createSupabasePropertyRepository(client as unknown as PublicPropertyClient).findPublishedById(id);
 }
 
+/**
+ * Fetches only the public-safe contact_name for a currently published property.
+ * Never selects or returns contact_phone.
+ */
+export async function getPublishedPropertyContactName(
+  id: string,
+  environment: Record<string, string | undefined> = process.env,
+): Promise<string | null> {
+  if (isOfflineLocalDev(environment)) return null;
+  try {
+    const client = await createServerClient();
+    const { data, error } = await client
+      .from("properties")
+      .select("published_revision:property_revisions!properties_published_revision_fk(contact_name)")
+      .is("archived_at", null)
+      .not("published_revision_id", "is", null)
+      .eq("id", id)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    const revision = (data as { published_revision?: { contact_name?: string | null } | null })
+      .published_revision;
+    const name = revision?.contact_name?.trim();
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
 export const PUBLIC_IMAGE_SIGNED_URL_SECONDS = PROPERTY_IMAGE_SIGNED_URL_SECONDS;

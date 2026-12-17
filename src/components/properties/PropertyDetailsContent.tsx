@@ -7,10 +7,11 @@ import { Bath, BedDouble, Building2, CheckCircle2, MapPin, Maximize, ShieldCheck
 import { EnquiryForm } from "@/components/enquiries/EnquiryForm";
 import { HeaderAccount, HeaderAccountFallback } from "@/components/layout/HeaderAccount";
 import { PropertyImageGallery } from "@/components/listings/PropertyImageGallery";
+import { AgentContactCard } from "@/components/properties/AgentContactCard";
 import { PropertyLocationMap } from "@/components/properties/PropertyLocationMap";
 import { NAGPUR_PROPERTIES } from "@/data/properties";
 import { resolveBuyerSession } from "@/features/auth/authorization";
-import { getPublishedProperty } from "@/features/properties/supabase-repository";
+import { getPublishedProperty, getPublishedPropertyContactName } from "@/features/properties/supabase-repository";
 import { formatArea, formatINR } from "@/lib/formatters";
 import { isOfflineLocalDev } from "@/lib/supabase/config";
 
@@ -24,7 +25,10 @@ export function isAllowedPublicPropertyId(propertyId: string) {
 export async function PropertyDetailsContent({ propertyId }: { propertyId: string }) {
   if (!isAllowedPublicPropertyId(propertyId)) notFound();
   await connection();
-  const property = await getPublishedProperty(propertyId);
+  const [property, contactName] = await Promise.all([
+    getPublishedProperty(propertyId),
+    getPublishedPropertyContactName(propertyId),
+  ]);
   if (!property) notFound();
 
   const images = property.images?.length ? property.images : [property.image];
@@ -93,6 +97,8 @@ export async function PropertyDetailsContent({ propertyId }: { propertyId: strin
                 {property.reraNumber && <p className="pl-7 text-xs text-zinc-500">RERA number: <span className="font-semibold text-zinc-700">{property.reraNumber}</span></p>}
               </div>
             </section>
+
+            <AgentContactCard contactName={contactName} propertyId={property.id} />
 
             <EnquiryForm
               isAuthenticated={isAuthenticated}

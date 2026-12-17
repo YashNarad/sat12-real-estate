@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({ notFound: harness.notFound }));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("@/features/properties/supabase-repository", () => ({
   getPublishedProperty: vi.fn(async () => harness.property),
+  getPublishedPropertyContactName: vi.fn(async () => "Asha Deshmukh"),
 }));
 vi.mock("@/features/auth/authorization", () => ({
   resolveBuyerSession: harness.resolveBuyerSession,

@@ -8,7 +8,19 @@ import { SubmissionStatus } from "./SubmissionStatus";
 const initialState: ActionState = { ok: false, code: "VALIDATION", message: "" };
 type EditorAction = (state: ActionState, data: FormData) => Promise<ActionState>;
 
-export function PropertyEditor({ action, revision, formId }: { action: EditorAction; revision?: ManagedRevision; formId?: string }) {
+export function PropertyEditor({
+  action,
+  revision,
+  formId,
+  defaultContactName,
+  defaultContactPhone,
+}: {
+  action: EditorAction;
+  revision?: ManagedRevision;
+  formId?: string;
+  defaultContactName?: string;
+  defaultContactPhone?: string;
+}) {
   const [state, formAction, pending] = useActionState(action, initialState);
   const error = (field: string) => state.ok ? undefined : state.fieldErrors?.[field]?.[0];
   useEffect(() => {
@@ -39,6 +51,8 @@ export function PropertyEditor({ action, revision, formId }: { action: EditorAct
       <Field name="bedrooms" label="Bedrooms" type="number" value={revision?.bedrooms ?? 0} error={error("bedrooms")} />
       <Field name="bathrooms" label="Bathrooms" type="number" value={revision?.bathrooms ?? 0} error={error("bathrooms")} />
       <label className="text-sm font-semibold sm:col-span-2">Construction status<select className="mt-2 h-12 w-full rounded-lg border border-[var(--sat-border)] px-3" defaultValue={revision?.construction_status ?? "ready_to_move"} name="constructionStatus"><option value="ready_to_move">Ready to move</option><option value="under_construction">Under construction</option></select></label>
+      <Field name="contactName" label="Contact Name" value={defaultContactName ?? ""} error={error("contactName")} />
+      <Field name="contactPhone" label="Contact Phone" type="tel" value={defaultContactPhone ?? ""} error={error("contactPhone")} />
     </div>
     <input name="city" type="hidden" value="Nagpur" /><input name="state" type="hidden" value="Maharashtra" />
     <SubmissionStatus message={state.message} ok={state.ok} />

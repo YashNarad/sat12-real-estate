@@ -6,6 +6,7 @@ interface PropertyListProps {
   view: "grid" | "list";
   selectedPropertyId: string | null;
   favoriteIds: ReadonlySet<string>;
+  distancesByPropertyId?: ReadonlyMap<string, number>;
   onSelect: (id: string) => void;
   onToggleFavorite: (id: string) => void;
 }

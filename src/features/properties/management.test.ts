@@ -8,6 +8,7 @@ const draft = {
   propertyType: "apartment", priceInr: 8_500_000, locality: "Dharampeth", city: "Nagpur",
   state: "Maharashtra", postalCode: "440010", latitude: 21.1458, longitude: 79.0882,
   bedrooms: 3, bathrooms: 2, areaSqFt: 1450, constructionStatus: "ready_to_move",
+  contactName: "Asha Deshmukh", contactPhone: "9876543210",
   reraApproved: true, reraNumber: "P50500000001", updatedAt: "2026-10-21T10:00:00.000Z",
 };
 
@@ -43,9 +44,20 @@ describe("owner property management service", () => {
       bathrooms: draft.bathrooms,
       areaSqFt: draft.areaSqFt,
       constructionStatus: draft.constructionStatus,
+      contactName: draft.contactName,
+      contactPhone: draft.contactPhone,
     });
     expect(result.ok).toBe(true);
-    expect(db.rpc).toHaveBeenCalledWith("create_draft_listing", expect.objectContaining({ p_listing: expect.objectContaining({ listing_intent: "buy" }) }));
+    expect(db.rpc).toHaveBeenCalledWith(
+      "create_draft_listing",
+      expect.objectContaining({
+        p_listing: expect.objectContaining({
+          listing_intent: "buy",
+          contact_name: "Asha Deshmukh",
+          contact_phone: "+919876543210",
+        }),
+      }),
+    );
   });
 
   it("rejects stale, cross-owner, and immutable revision edits", async () => {
@@ -66,11 +78,16 @@ describe("owner property management service", () => {
     expect(db.rpc).toHaveBeenCalledWith("create_listing_revision", { p_property_id: "property-1" });
   });
 
-  it("makes draft updates conditional on the verified timestamp", async () => {
+  it("makes draft updates conditional on the verified timestamp and saves revision contact", async () => {
     const db = client();
     const result = await createPropertyManagementService(db, principal).updateDraft("revision-1", draft);
     expect(result.ok).toBe(true);
     expect(db.updateRevision).toHaveBeenCalledWith("revision-1", expect.any(Object), draft.updatedAt);
+    expect(db.rpc).toHaveBeenCalledWith("upsert_revision_contact", {
+      p_revision_id: "revision-1",
+      p_contact_name: "Asha Deshmukh",
+      p_contact_phone: "+919876543210",
+    });
   });
 
   it("submits through the lifecycle RPC and maps RLS failures safely", async () => {

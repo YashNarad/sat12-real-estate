@@ -2,7 +2,7 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 
-import { getPublicSupabaseEnvironment } from "./config";
+import { getPublicSupabaseEnvironment, isOfflineLocalDev } from "./config";
 import type { Database } from "@/types/database.generated";
 
 export function getServiceRoleKey(
@@ -38,4 +38,13 @@ export function createEnquiryServiceClient(
       detectSessionInUrl: false,
     },
   });
+}
+
+export function createServiceRoleClient(
+  environment: Record<string, string | undefined> = process.env,
+) {
+  if (isOfflineLocalDev(environment)) {
+    throw new Error("SAT12_SERVICE_ROLE_OFFLINE_DISABLED");
+  }
+  return createEnquiryServiceClient(environment);
 }
